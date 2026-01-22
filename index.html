@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>MadebyU – Your Style. MadebyU.</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <!-- ✅ FAVICON (BROWSER TAB ICON) -->
+  <link rel="icon" type="image/png" sizes="32x32" href="MadebyUlogo.png" />
+
+  <!-- ✅ STYLES -->
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<header class="site-header">
+  <div class="logo">
+  <img src="Textlogo.png" alt="MadebyU" class="logo-img">
+  </div>
+
+  <nav class="main-nav" id="main-nav">
+    <!-- Nav links populated by JS -->
+  </nav>
+</header>
+
+<main>
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="hero-inner">
+
+      <div class="hero-copy">
+        <h1>Your Style.<br>MadebyU.</h1>
+        <p class="hero-subtitle">
+          Start with a blank canvas. Finish with a masterpiece.
+        </p>
+        <button class="btn btn-primary" onclick="location.href='design.html'">
+          Start Designing Now
+        </button>
+      </div>
+
+      <div class="hero-visual">
+        <img
+          src="indext.png"
+          alt="Blank T-shirt mockup"
+          style="max-width: 320px; height: auto; border-radius: 18px; box-shadow: 0 12px 30px rgba(0,0,0,.08);"
+        />
+      </div>
+
+    </div>
+  </section>
+
+  <!-- STEPS -->
+  <section class="steps">
+    <div class="steps-inner">
+
+      <div class="step">
+        <div class="step-icon">👕</div>
+        <h3>Choose</h3>
+        <p>Select your base tee.</p>
+      </div>
+
+      <div class="step">
+        <div class="step-icon">🎨</div>
+        <h3>Customize</h3>
+        <p>Add artwork and text.</p>
+      </div>
+
+      <div class="step">
+        <div class="step-icon">📦</div>
+        <h3>Order</h3>
+        <p>Delivered to your door.</p>
+      </div>
+
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <p>© <span id="year"></span> MadebyU. All rights reserved.</p>
+</footer>
+
+<script>
+  document.getElementById("year").textContent =
+    new Date().getFullYear();
+</script>
+
+<script src="nav.js"></script>
+
+</body>
+</html>

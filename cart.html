@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <title>MadebyU – Cart</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" sizes="32x32" href="MadebyUlogo.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+
+<body>
+
+  <header class="site-header">
+    <a href="index.html" class="logo-link">
+      <div class="logo">
+        <img src="Textlogo.png" alt="MadebyU" class="logo-img">
+      </div>
+    </a>
+    <nav class="main-nav" id="main-nav">
+      <!-- Nav links populated by JS -->
+    </nav>
+  </header>
+
+  <main>
+    <section class="page-header">
+      <h1>Your Cart</h1>
+      <p class="page-subtitle">Review your items before checkout.</p>
+    </section>
+
+    <section class="cart-section">
+      <div id="cart-items" class="cart-items"></div>
+      <div id="cart-summary" class="cart-summary" style="display:none;">
+        <div id="cart-total" class="cart-total"></div>
+        <button id="checkout-btn" class="btn btn-primary">Checkout</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>© <span id="year"></span> MadebyU. All rights reserved.</p>
+  </footer>
+
+  <script>
+    document.getElementById('year').textContent = new Date().getFullYear();
+
+    // Cart functions
+    function getCart() {
+      return JSON.parse(localStorage.getItem('mby_cart') || '[]');
+    }
+
+    function saveCart(cart) {
+      localStorage.setItem('mby_cart', JSON.stringify(cart));
+    }
+
+    function addToCart(designId, size) {
+      const cart = getCart();
+      const existing = cart.find(item => item.designId === designId && item.size === size);
+      if (existing) {
+        existing.quantity += 1;
+      } else {
+        cart.push({ designId, size, quantity: 1 });
+      }
+      saveCart(cart);
+    }
+
+    function removeFromCart(index) {
+      const cart = getCart();
+      cart.splice(index, 1);
+      saveCart(cart);
+      renderCart();
+    }
+
+    function updateQuantity(index, quantity) {
+      const cart = getCart();
+      if (quantity <= 0) {
+        removeFromCart(index);
+      } else {
+        cart[index].quantity = quantity;
+        saveCart(cart);
+        renderCart();
+      }
+    }
+
+    function getDesignInfo(designId) {
+      // Check external designs (from community)
+      if (designId.startsWith('ext_')) {
+        const imageIndex = parseInt(designId.split('_')[1]) - 1;
+        const externalImages = [
+          '1.jpg', '2.png', '3.png', '4.png', '5.png', '6.png', '7.png', '8.png', '9.jpg',
+          '10.png', '11.jpg', '12.jpg', '13.jpg', '14.jpg', '15.jpg', '16.jpg', '17.png',
+          '18.jpg', '19.jpg', '20.png', '21.jpg', '22.jpg', '23.png', '24.png', '25.png',
+          '26.png', '27.png'
+        ];
+        return {
+          image: `GRT-shirt/${externalImages[imageIndex]}`,
+          name: 'Community Design',
+          source: 'Community'
+        };
+      }
+
+      // Check user designs (custom designs)
+      const currentUser = JSON.parse(localStorage.getItem('mby_user'));
+      if (!currentUser) {
+        return { image: '', name: 'Unknown Design', source: 'Custom' };
+      }
+
+      const allDesigns = JSON.parse(localStorage.getItem('mby_designs') || '{}');
+
+      // Search in all users' designs (in case they added someone else's public design)
+      for (const userId in allDesigns) {
+        const userDesigns = allDesigns[userId] || [];
+        const design = userDesigns.find(d => d.id === designId);
+        if (design) {
+          return {
+            image: design.image,
+            name: design.name || 'Custom Design',
+            source: 'Custom'
+          };
+        }
+      }
+
+      return { image: '', name: 'Design', source: 'Unknown' };
+    }
+
+    function renderCart() {
+      const cart = getCart();
+      const container = document.getElementById('cart-items');
+      const summary = document.getElementById('cart-summary');
+      const totalEl = document.getElementById('cart-total');
+
+      if (cart.length === 0) {
+        container.innerHTML = '<div class="empty-cart"><h3>Your cart is empty</h3><p>Add some designs to get started!</p></div>';
+        summary.style.display = 'none';
+        return;
+      }
+
+      let total = 0;
+      container.innerHTML = cart.map((item, index) => {
+        const designInfo = getDesignInfo(item.designId);
+        const displayName = item.name || designInfo.name;
+
+        // Dynamic INR pricing based on size
+        const basePrice = 2499;
+        const sizePricing = { 'S': 0, 'M': 0, 'L': 0, 'XL': 100, 'XXL': 200 };
+        const price = basePrice + (sizePricing[item.size] || 0);
+
+        const itemTotal = price * item.quantity;
+        total += itemTotal;
+        return `
+        <div class="cart-item">
+          <img src="${designInfo.image}" alt="${displayName}" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iODBwIiBoZWlnaHQ9IjgwIiB2aWV3Qm94PSIwIDAgODAgODAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2RkZCIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxyZWN0IHg9IjgiIHk9IjgiIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgcng9IjgiIHJ5PSI4Ij48L3JlY3Q+PGNpcmNsZSBjeD0iNDAiIGN5PSI0MCIgcj0iMTIiPjwvY2lyY2xlPjwvc3ZnPg=='">
+          <div class="cart-item-details">
+            <h4 class="cart-item-title">${displayName}</h4>
+            <p class="cart-item-meta">Size: ${item.size} • Price: ₹${price.toLocaleString('en-IN')} • Source: ${designInfo.source}</p>
+            <div class="cart-item-controls">
+              <label>Quantity:</label>
+              <input type="number" value="${item.quantity}" min="1" class="quantity-input" onchange="updateQuantity(${index}, this.value)">
+              <button onclick="removeFromCart(${index})" class="btn btn-secondary">Remove</button>
+            </div>
+          </div>
+          <div class="cart-item-price">₹${itemTotal.toLocaleString('en-IN')}</div>
+        </div>
+      `;
+      }).join('');
+
+      totalEl.textContent = `Total: ₹${total.toLocaleString('en-IN')}`;
+      summary.style.display = 'flex';
+    }
+
+    document.getElementById('checkout-btn').addEventListener('click', () => {
+      // For simplicity, assume single item checkout, set first item
+      const cart = getCart();
+      if (cart.length > 0) {
+        const item = cart[0];
+        localStorage.setItem('mby_selected_design', item.designId);
+        localStorage.setItem('mby_selected_size', item.size);
+        window.location.href = 'shop.html';
+      }
+    });
+
+    renderCart();
+  </script>
+
+  <script src="nav.js"></script>
+
+</body>
+
+</html>
+</content>
+<parameter name="filePath">/Users/nathan/Desktop/MadebyU1.0/cart.html

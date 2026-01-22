@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <title>MadebyU – Checkout</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" sizes="32x32" href="MadebyUlogo.png" />
+
+  <!-- Styles -->
+  <link rel="stylesheet" href="styles.css" />
+</head>
+
+<body>
+
+  <header class="site-header">
+    <a href="index.html" class="logo-link">
+      <div class="logo">
+        <img src="Textlogo.png" alt="MadebyU" class="logo-img">
+      </div>
+    </a>
+    <nav class="main-nav" id="main-nav">
+      <!-- Nav links populated by JS -->
+    </nav>
+  </header>
+
+  <main>
+    <section class="page-header">
+      <h1>Checkout</h1>
+      <p class="page-subtitle">Complete your order and get your custom designs delivered.</p>
+    </section>
+
+    <!-- Login Prompt (shown when not logged in) -->
+    <section id="login-prompt" class="login-prompt" style="display:none;">
+      <div class="login-prompt-card">
+        <h2>🔒 Please Log In</h2>
+        <p>You need to be logged in to complete your purchase.</p>
+        <button class="btn btn-primary" onclick="redirectToLogin()">Go to Login</button>
+      </div>
+    </section>
+
+    <!-- Checkout Content (shown when logged in) -->
+    <section id="checkout-content" class="checkout-section" style="display:none;">
+      <div class="checkout-container">
+
+        <!-- Order Summary -->
+        <div class="order-summary-section">
+          <h2>Order Summary</h2>
+          <div id="order-items" class="order-items">
+            <!-- Cart items will be rendered here -->
+          </div>
+          <div class="order-total">
+            <strong>Total:</strong>
+            <strong id="order-total-amount">₹0</strong>
+          </div>
+        </div>
+
+        <!-- User Details Form -->
+        <div class="checkout-form-section">
+          <h2>Shipping & Payment Details</h2>
+          <form id="checkout-form" class="checkout-form">
+
+            <div class="form-group">
+              <label class="field-label">Email</label>
+              <input type="email" id="user-email" class="text-input" readonly>
+            </div>
+
+            <div class="form-group">
+              <label class="field-label">Address *</label>
+              <textarea id="user-address" class="text-input" rows="3" placeholder="Enter your shipping address"
+                required></textarea>
+            </div>
+
+            <div class="form-group">
+              <label class="field-label">Phone Number *</label>
+              <input type="tel" id="user-phone" class="text-input" placeholder="Enter your phone number" required>
+            </div>
+
+            <div class="form-group">
+              <label class="field-label">Payment Method *</label>
+              <select id="payment-method" class="text-input" required>
+                <option value="">Select payment method</option>
+                <option value="upi">UPI</option>
+                <option value="card">Card (Credit / Debit)</option>
+                <option value="banking">Online Banking</option>
+                <option value="applepay">Apple Pay</option>
+              </select>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-wide">Buy Now</button>
+          </form>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Order Confirmation Modal -->
+  <div id="order-modal" class="modal" style="display:none;">
+    <div class="modal-backdrop" onclick="closeModal()"></div>
+    <div class="modal-content">
+      <button class="modal-close" onclick="closeModal()">×</button>
+      <div class="modal-body">
+        <div class="modal-icon">✓</div>
+        <h2>Thanks for ordering!</h2>
+        <p>Your order has been placed successfully.</p>
+        <p class="order-id">Order ID: <strong id="modal-order-id"></strong></p>
+        <div class="modal-actions">
+          <button class="btn btn-primary" onclick="window.location.href='orders.html'">View Orders</button>
+          <button class="btn btn-secondary" onclick="window.location.href='index.html'">Go to Home</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="site-footer">
+    <p>© <span id="year"></span> MadebyU. All rights reserved.</p>
+  </footer>
+
+  <script>
+    document.getElementById('year').textContent = new Date().getFullYear();
+
+    // Cart management functions
+    function getCart() {
+      return JSON.parse(localStorage.getItem('mby_cart') || '[]');
+    }
+
+    function saveCart(cart) {
+      localStorage.setItem('mby_cart', JSON.stringify(cart));
+    }
+
+    function getCurrentUser() {
+      return JSON.parse(localStorage.getItem('mby_user') || 'null');
+    }
+
+    function getDesignInfo(designId) {
+      // Check external designs (from community)
+      if (designId.startsWith('ext_')) {
+        const imageIndex = parseInt(designId.split('_')[1]) - 1;
+        const externalImages = [
+          '1.jpg', '2.png', '3.png', '4.png', '5.png', '6.png', '7.png', '8.png', '9.jpg',
+          '10.png', '11.jpg', '12.jpg', '13.jpg', '14.jpg', '15.jpg', '16.jpg', '17.png',
+          '18.jpg', '19.jpg', '20.png', '21.jpg', '22.jpg', '23.png', '24.png', '25.png',
+          '26.png', '27.png'
+        ];
+        return {
+          image: `GRT-shirt/${externalImages[imageIndex]}`,
+          name: 'Community Design',
+          source: 'Community'
+        };
+      }
+
+      // Check user designs (custom designs)
+      const allDesigns = JSON.parse(localStorage.getItem('mby_designs') || '{}');
+
+      // Search in all users' designs
+      for (const userId in allDesigns) {
+        const userDesigns = allDesigns[userId] || [];
+        const design = userDesigns.find(d => d.id === designId);
+        if (design) {
+          return {
+            image: design.image,
+            name: design.name || 'Custom Design',
+            source: 'Custom'
+          };
+        }
+      }
+
+      return { image: '', name: 'Design', source: 'Unknown' };
+    }
+
+    function redirectToLogin() {
+      // Save current page to redirect back after login
+      localStorage.setItem('redirect_after_login', 'shop.html');
+      window.location.href = 'login.html';
+    }
+
+    function renderOrderSummary() {
+      const cart = getCart();
+      const container = document.getElementById('order-items');
+
+      if (cart.length === 0) {
+        document.getElementById('order-total-amount').textContent = '₹0';
+        return;
+      }
+
+      let total = 0;
+      container.innerHTML = cart.map(item => {
+        const designInfo = getDesignInfo(item.designId);
+        const displayName = item.name || designInfo.name;
+
+        // Dynamic INR pricing based on size
+        const basePrice = 2499;
+        const sizePricing = { 'S': 0, 'M': 0, 'L': 0, 'XL': 100, 'XXL': 200 };
+        const price = basePrice + (sizePricing[item.size] || 0);
+
+        const itemTotal = price * item.quantity;
+        total += itemTotal;
+
+        return `
+          <div class="order-item">
+            <img src="${designInfo.image}" alt="${displayName}" class="order-item-img" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iODAiIGhlaWdodD0iODAiIHZpZXdCb3g9IjAgMCA4MCA4MCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZGRkIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iOCIgeT0iOCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iOCIgcnk9IjgiPjwvcmVjdD48Y2lyY2xlIGN4PSI0MCIgY3k9IjQwIiByPSIxMiI+PC9jaXJjbGU+PC9zdmc+'">
+            <div class="order-item-details">
+              <h4>${displayName}</h4>
+              <p class="order-item-meta">Size: ${item.size} • Quantity: ${item.quantity}</p>
+              <p class="order-item-meta">Source: ${designInfo.source}</p>
+            </div>
+            <div class="order-item-price">₹${itemTotal.toLocaleString('en-IN')}</div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('order-total-amount').textContent = `₹${total.toLocaleString('en-IN')}`;
+    }
+
+    function showModal(orderId) {
+      document.getElementById('modal-order-id').textContent = orderId;
+      document.getElementById('order-modal').style.display = 'flex';
+      document.body.style.overflow = 'hidden';
+    }
+
+    function closeModal() {
+      document.getElementById('order-modal').style.display = 'none';
+      document.body.style.overflow = 'auto';
+    }
+
+    // Initialize page
+    function initCheckout() {
+      const currentUser = getCurrentUser();
+      const cart = getCart();
+
+      if (!currentUser) {
+        // Show login prompt
+        document.getElementById('login-prompt').style.display = 'flex';
+        document.getElementById('checkout-content').style.display = 'none';
+      } else {
+        // Show checkout content
+        document.getElementById('login-prompt').style.display = 'none';
+        document.getElementById('checkout-content').style.display = 'block';
+
+        // Pre-fill user email
+        document.getElementById('user-email').value = currentUser.email;
+
+        // Render order summary
+        renderOrderSummary();
+
+        // If cart is empty, disable form
+        if (cart.length === 0) {
+          document.getElementById('checkout-form').querySelector('button[type="submit"]').disabled = true;
+        }
+      }
+    }
+
+    // Form submission
+    document.getElementById('checkout-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+
+      const address = document.getElementById('user-address').value.trim();
+      const phone = document.getElementById('user-phone').value.trim();
+      const paymentMethod = document.getElementById('payment-method').value;
+
+      // Validation
+      if (!address) {
+        alert('Please enter your shipping address.');
+        return;
+      }
+
+      if (!phone) {
+        alert('Please enter your phone number.');
+        return;
+      }
+
+      if (!paymentMethod) {
+        alert('Please select a payment method.');
+        return;
+      }
+
+      // Get cart items
+      const cart = getCart();
+      if (cart.length === 0) {
+        alert('Your cart is empty.');
+        return;
+      }
+
+      // Create order
+      const orderId = 'order_' + Date.now();
+      const currentUser = getCurrentUser();
+
+      // Calculate expected delivery date (order date + 3 days)
+      const orderDate = new Date();
+      const expectedDelivery = new Date(orderDate);
+      expectedDelivery.setDate(expectedDelivery.getDate() + 3);
+
+      const orderData = {
+        id: orderId,
+        userId: currentUser.email,
+        items: cart.map(item => {
+          const basePrice = 2499;
+          const sizePricing = { 'S': 0, 'M': 0, 'L': 0, 'XL': 100, 'XXL': 200 };
+          const price = basePrice + (sizePricing[item.size] || 0);
+
+          return {
+            designId: item.designId,
+            size: item.size,
+            quantity: item.quantity,
+            name: item.name || getDesignInfo(item.designId).name,
+            image: getDesignInfo(item.designId).image,
+            price: price // Dynamic INR price based on size
+          };
+        }),
+        address: address,
+        phone: phone,
+        paymentMethod: paymentMethod,
+        date: orderDate.toISOString(),
+        expectedDeliveryDate: expectedDelivery.toISOString(),
+        deliveredDate: null,
+        status: 'Processing'
+      };
+
+      // Save order
+      const orders = JSON.parse(localStorage.getItem('mby_orders') || '[]');
+      orders.push(orderData);
+      localStorage.setItem('mby_orders', JSON.stringify(orders));
+
+      // Clear cart
+      saveCart([]);
+
+      // Clear selected design data
+      localStorage.removeItem('mby_selected_design');
+      localStorage.removeItem('mby_selected_size');
+      localStorage.removeItem('designImage');
+
+      // Show confirmation modal
+      showModal(orderId);
+    });
+
+    // Initialize on page load
+    initCheckout();
+  </script>
+
+  <script src="nav.js"></script>
+
+</body>
+
+</html>

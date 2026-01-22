@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <title>Design Your Tee</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="MadebyUlogo.png">
+  <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+
+<body>
+
+  <header class="site-header">
+    <a href="index.html" class="logo-link">
+      <div class="logo">
+        <img src="Textlogo.png" alt="MadebyU" class="logo-img">
+      </div>
+    </a>
+    <nav class="main-nav" id="main-nav">
+      <!-- Nav links populated by JS -->
+    </nav>
+  </header>
+
+  <main class="designer">
+
+    <!-- LEFT PANEL -->
+    <aside class="panel">
+      <h3>Fabric Color</h3>
+      <div class="colors">
+        <!-- Use data-fabric to identify fabric color codes (W, BL, B, G, R) -->
+        <span data-fabric="W" style="background:#fff"></span>
+        <span data-fabric="BL" style="background:#000"></span>
+        <span data-fabric="B" style="background:#1e3a8a"></span>
+        <span data-fabric="G" style="background:#166534"></span>
+        <span data-fabric="R" style="background:#b91c1c"></span>
+      </div>
+
+      <h3>Artwork</h3>
+      <input type="file" id="imageInput" accept="image/*" style="display: none;">
+      <label for="imageInput" class="btn btn-primary">Choose File</label>
+
+      <h3>Size</h3>
+      <select id="sizeSelect">
+        <option value="S">S</option>
+        <option value="M" selected>M</option>
+        <option value="L">L</option>
+        <option value="XL">XL (+₹100)</option>
+        <option value="XXL">XXL (+₹200)</option>
+      </select>
+
+      <h3>Fit</h3>
+      <div class="fit-options">
+        <button class="fit-btn active" data-fit="slim">Slim Fit</button>
+        <button class="fit-btn" data-fit="regular">Regular Fit</button>
+        <button class="fit-btn" data-fit="loose">Loose Fit</button>
+        <button class="fit-btn" data-fit="baggy">Baggy Fit</button>
+      </div>
+    </aside>
+
+    <!-- CENTER PREVIEW -->
+    <section class="preview">
+      <p class="hint">Drag, resize or rotate text & image inside the t-shirt</p>
+
+      <div class="shirt-frame" id="frame">
+        <!-- shirtBase remains the single base image; we'll swap to files in /t-shirt/ using JS -->
+        <img id="shirtBase" src="t-shirt/WSF.png" alt="T-shirt preview">
+
+        <!-- TEXT -->
+        <div id="textBox" class="draggable">
+          <div class="rotate-handle"></div>
+          <span id="textLayer">Your Text</span>
+          <div class="resize-handle"></div>
+        </div>
+
+        <!-- IMAGES WILL BE ADDED HERE DYNAMICALLY -->
+      </div>
+
+      <p class="price" id="priceDisplay">₹2,499 · High-quality printing included</p>
+    </section>
+
+    <!-- RIGHT PANEL -->
+    <aside class="panel">
+      <h3>Text Controls</h3>
+
+      <div class="text-controls">
+        <div class="text-entry">
+          <input id="textInput" type="text" placeholder="Type your text" class="text-input-large">
+          <button id="fontToggle" class="btn btn-primary" title="Cycle font">Letter</button>
+        </div>
+
+        <label>Letter Spacing</label>
+        <input type="range" id="spacing" min="-2" max="10" value="0">
+
+        <label>Text Color</label>
+        <div class="colors text-colors">
+          <span data-color="#000" style="background:#000"></span>
+          <span data-color="#fff" style="background:#fff;border:1px solid #ccc"></span>
+          <span data-color="#1e3a8a" style="background:#1e3a8a"></span>
+          <span data-color="#166534" style="background:#166534"></span>
+          <span data-color="#b91c1c" style="background:#b91c1c"></span>
+        </div>
+      </div>
+
+      <div class="button-divider"></div>
+      <h3>Save Your Design</h3>
+      <div class="save-actions" style="display:flex;gap:8px;margin-bottom:12px">
+        <button class="btn btn-secondary"
+          style="flex:1;padding:12px 10px;font-size:14px;font-weight:600;border-radius:8px"
+          onclick="saveDesign('private')">Save Privately</button>
+        <button class="btn btn-primary"
+          style="flex:1;padding:12px 10px;font-size:14px;font-weight:600;border-radius:8px"
+          onclick="saveDesign('public')">Save Publicly</button>
+      </div>
+      <button class="btn btn-primary btn-block"
+        style="padding:12px 16px;font-size:14px;font-weight:600;border-radius:8px"
+        onclick="addCurrentDesignToCart()">Save to Cart</button>
+    </aside>
+
+  </main>
+
+  <footer>© 2025 MadebyU</footer>
+
+  <script>
+    const frame = document.getElementById("frame");
+    const shirtBase = document.getElementById("shirtBase");
+
+    const textBox = document.getElementById("textBox");
+    const textLayer = document.getElementById("textLayer");
+
+    let selectedElement = null;
+    let imageBoxes = [];
+
+    // Price calculation
+    function calculatePrice(size) {
+      const basePrice = 2499; // S, M, L
+      const sizeAddons = {
+        'S': 0, 'M': 0, 'L': 0,
+        'XL': 100, 'XXL': 200, 'XXXL': 300
+      };
+      return basePrice + (sizeAddons[size] || 0);
+    }
+
+    function formatPrice(amount) {
+      return '₹' + amount.toLocaleString('en-IN');
+    }
+
+    function updatePriceDisplay() {
+      const sizeSelect = document.getElementById('sizeSelect');
+      const priceDisplay = document.getElementById('priceDisplay');
+      const selectedSize = sizeSelect.value;
+      const price = calculatePrice(selectedSize);
+      priceDisplay.textContent = formatPrice(price) + ' · High-quality printing included';
+    }
+
+    // Name generator for designs
+    const adjectives = ['Midnight', 'Urban', 'Neon', 'Quiet', 'After', 'Static', 'Concrete', 'Electric', 'Silent', 'Cosmic', 'Digital', 'Vintage', 'Abstract', 'Retro', 'Modern'];
+    const nouns = ['Bloom', 'Pulse', 'Drift', 'Chaos', 'Hours', 'Dreams', 'Rose', 'Wave', 'Echo', 'Shadow', 'Light', 'Storm', 'Flame', 'Mist', 'Void'];
+
+    function generateDesignName() {
+      const adj = adjectives[Math.floor(Math.random() * adjectives.length)];
+      const noun = nouns[Math.floor(Math.random() * nouns.length)];
+      return adj + ' ' + noun;
+    }
+
+    // Rotation state management: WeakMap to store current rotation angle per element
+    const rotationMap = new WeakMap();
+
+    /* ================= FABRIC COLOR & FIT (STATEFUL) ================= */
+
+    // Selected state for fabric color and fit. These drive the constructed filename
+    // which uses the convention: <ColorCode><FitCode>.png located in /t-shirt/
+    let selectedColor = 'W'; // default White (W)
+    let selectedFit = 'slim'; // default slim -> SF
+
+    // Mapping from fabric selection to filename color codes
+    const fabricMap = {
+      'W': 'W',
+      'BL': 'BL',
+      'B': 'B',
+      'G': 'G',
+      'R': 'R'
+    };
+
+    // Mapping from fit keyword to filename fit codes
+    const fitMap = {
+      'slim': 'SF',
+      // Regular now maps to its own FitCode 'RF' (Regular Fit)
+      'regular': 'RF',
+      'loose': 'LF',
+      'baggy': 'BF'
+    };
+
+    /**
+     * updateShirtImage builds the filename from the current selectedColor and
+     * selectedFit and attempts to load it from /t-shirt/. It fails gracefully
+     * if the image is not found (keeps previous preview and logs a warning).
+     */
+    function updateShirtImage() {
+      const colorCode = fabricMap[selectedColor];
+      const fitCode = fitMap[selectedFit] || fitMap['slim'];
+      const filename = `${colorCode}${fitCode}.png`;
+      const path = `t-shirt/${filename}`;
+
+      // Preload to verify existence before swapping the visible src
+      const probe = new Image();
+      probe.onload = () => {
+        shirtBase.src = path;
+      };
+      probe.onerror = () => {
+        console.warn('T-shirt image not found:', path);
+        // Graceful fallback: do nothing (leave existing preview)
+      };
+      probe.src = path;
+    }
+
+    // Wire up fabric swatches (data-fabric attribute). Changing color preserves fit.
+    document.querySelectorAll('[data-fabric]').forEach(s => {
+      // Visual active state when selected
+      s.addEventListener('click', () => {
+        document.querySelectorAll('[data-fabric]').forEach(x => x.classList.remove('active-swatch'));
+        s.classList.add('active-swatch');
+
+        // Update state and image
+        const code = s.dataset.fabric;
+        if (fabricMap[code]) {
+          selectedColor = code;
+          updateShirtImage();
+        }
+      });
+    });
+
+    // Initialize first fabric swatch as active if present
+    const firstFabric = document.querySelector('[data-fabric]');
+    if (firstFabric) firstFabric.classList.add('active-swatch');
+
+    // Fit buttons: update selectedFit state and UI, then refresh image
+    document.querySelectorAll('.fit-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.fit-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const fit = btn.dataset.fit || 'slim';
+        selectedFit = fit;
+        updateShirtImage();
+      });
+    });
+
+    // Ensure preview shows initial combination
+    updateShirtImage();
+
+    /* ================= TEXT CONTROLS ================= */
+    textInput.oninput = e => textLayer.textContent = e.target.value || " ";
+    spacing.oninput = e => textLayer.style.letterSpacing = e.target.value + "px";
+
+    // Text color swatches: show selected swatch and apply color
+    document.querySelectorAll("[data-color]").forEach(c =>
+      c.onclick = () => {
+        document.querySelectorAll('[data-color]').forEach(s => s.classList.remove('active-swatch'));
+        c.classList.add('active-swatch');
+        textLayer.style.color = c.dataset.color;
+      }
+    );
+
+    // Font toggle (cycles through a small set of fonts) and shows the current font name
+    const fonts = [
+      '"Helvetica Neue", Arial, sans-serif',
+      'Georgia, serif',
+      '"Courier New", Courier, monospace',
+      '"Lucida Handwriting", cursive',
+      '"Times New Roman", Times, serif'
+    ];
+    const fontLabels = ['Sans', 'Serif', 'Mono', 'Handwritten', 'Classic'];
+    let fontIndex = 0;
+    const fontToggle = document.getElementById('fontToggle');
+    if (fontToggle) {
+      // initialize label and font
+      textLayer.style.fontFamily = fonts[fontIndex];
+      fontToggle.textContent = fontLabels[fontIndex];
+
+      fontToggle.addEventListener('click', () => {
+        fontIndex = (fontIndex + 1) % fonts.length;
+        textLayer.style.fontFamily = fonts[fontIndex];
+        fontToggle.textContent = fontLabels[fontIndex];
+        // briefly flash the button to indicate change
+        fontToggle.classList.add('btn-active');
+        setTimeout(() => fontToggle.classList.remove('btn-active'), 250);
+      });
+    }
+
+    /* ================= FIT SELECTION ================= */
+    document.querySelectorAll(".fit-btn").forEach(btn =>
+      btn.onclick = () => {
+        document.querySelectorAll(".fit-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+      }
+    );
+
+    /* ================= SAVE DESIGN ================= */
+    function saveDesign(visibility) {
+      const currentUser = JSON.parse(localStorage.getItem('mby_user') || 'null');
+      if (!currentUser) {
+        // Save temp state and redirect to login
+        saveTempDesignState();
+        location.href = 'login.html';
+        return;
+      }
+
+      // Generate name if not provided
+      const name = generateDesignName();
+
+      html2canvas(frame).then(canvas => {
+        const imageData = canvas.toDataURL();
+        const users = JSON.parse(localStorage.getItem('mby_users') || '[]');
+        const userRecord = users.find(u => u.email.toLowerCase() === currentUser.email.toLowerCase());
+        const userId = userRecord.id;
+
+        const designsKey = 'mby_designs';
+        const allDesigns = JSON.parse(localStorage.getItem(designsKey) || '{}');
+        allDesigns[userId] = allDesigns[userId] || [];
+        const designId = 'd_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+        allDesigns[userId].push({
+          id: designId,
+          image: imageData,
+          name: name,
+          visibility: visibility,
+          createdAt: new Date().toISOString()
+        });
+        localStorage.setItem(designsKey, JSON.stringify(allDesigns));
+
+        alert(`Design saved ${visibility === 'private' ? 'privately' : 'publicly'}!`);
+        localStorage.removeItem('temp_design_state');
+      });
+    }
+
+    /* ================= ADD TO CART ================= */
+    function addCurrentDesignToCart() {
+      const currentUser = JSON.parse(localStorage.getItem('mby_user') || 'null');
+      if (!currentUser) {
+        // Save temp state and redirect to login
+        saveTempDesignState();
+        location.href = 'login.html';
+        return;
+      }
+
+      // Get selected size from the size select element
+      const sizeSelect = document.getElementById('sizeSelect');
+      const selectedSize = sizeSelect.value;
+
+      // Generate design name
+      const designName = generateDesignName();
+
+      // Capture and save the design
+      html2canvas(frame).then(canvas => {
+        const imageData = canvas.toDataURL();
+        const users = JSON.parse(localStorage.getItem('mby_users') || '[]');
+        const userRecord = users.find(u => u.email.toLowerCase() === currentUser.email.toLowerCase());
+        const userId = userRecord.id;
+
+        const designsKey = 'mby_designs';
+        const allDesigns = JSON.parse(localStorage.getItem(designsKey) || '{}');
+        allDesigns[userId] = allDesigns[userId] || [];
+        const designId = 'd_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+
+        // Save design
+        allDesigns[userId].push({
+          id: designId,
+          image: imageData,
+          name: designName,
+          visibility: 'private', // Auto-save as private when adding to cart
+          createdAt: new Date().toISOString()
+        });
+        localStorage.setItem(designsKey, JSON.stringify(allDesigns));
+
+        // Add to cart
+        const cart = JSON.parse(localStorage.getItem('mby_cart') || '[]');
+        const existing = cart.find(item => item.designId === designId && item.size === selectedSize);
+
+        if (existing) {
+          existing.quantity += 1;
+        } else {
+          cart.push({
+            designId,
+            size: selectedSize,
+            quantity: 1,
+            name: designName
+          });
+        }
+
+        localStorage.setItem('mby_cart', JSON.stringify(cart));
+        alert(`${designName} (${selectedSize}) added to cart!`);
+        localStorage.removeItem('temp_design_state');
+      });
+    }
+
+    function saveTempDesignState() {
+      const designState = {
+        selectedColor,
+        selectedFit,
+        text: {
+          content: textLayer.textContent,
+          color: textLayer.style.color,
+          fontFamily: textLayer.style.fontFamily,
+          letterSpacing: textLayer.style.letterSpacing,
+          left: textBox.style.left,
+          top: textBox.style.top,
+          width: textBox.style.width,
+          height: textBox.style.height,
+          transform: textBox.style.transform
+        },
+        images: imageBoxes.map(box => {
+          const img = box.querySelector('img');
+          return {
+            src: img.src,
+            left: box.style.left,
+            top: box.style.top,
+            width: img.style.width,
+            transform: box.style.transform
+          };
+        })
+      };
+      localStorage.setItem('temp_design_state', JSON.stringify(designState));
+    }
+
+    function restoreTempDesignState() {
+      const stateStr = localStorage.getItem('temp_design_state');
+      if (!stateStr) return;
+      const state = JSON.parse(stateStr);
+
+      selectedColor = state.selectedColor;
+      selectedFit = state.selectedFit;
+
+      // Update UI
+      document.querySelectorAll('[data-fabric]').forEach(s => {
+        s.classList.remove('active-swatch');
+        if (s.dataset.fabric === selectedColor) s.classList.add('active-swatch');
+      });
+      document.querySelectorAll('.fit-btn').forEach(btn => {
+        btn.classList.remove('active');
+        if (btn.dataset.fit === selectedFit) btn.classList.add('active');
+      });
+      updateShirtImage();
+
+      // Restore text
+      textLayer.textContent = state.text.content;
+      textLayer.style.color = state.text.color;
+      textLayer.style.fontFamily = state.text.fontFamily;
+      textLayer.style.letterSpacing = state.text.letterSpacing;
+      textBox.style.left = state.text.left;
+      textBox.style.top = state.text.top;
+      textBox.style.width = state.text.width;
+      textBox.style.height = state.text.height;
+      textBox.style.transform = state.text.transform;
+      textInput.value = state.text.content;
+
+      // Restore images
+      state.images.forEach(imgData => {
+        const newImageBox = document.createElement('div');
+        newImageBox.className = 'draggable';
+        newImageBox.innerHTML = `
+      <div class="rotate-handle"></div>
+      <img>
+      <div class="resize-handle"></div>
+    `;
+        frame.appendChild(newImageBox);
+
+        const img = newImageBox.querySelector('img');
+        img.src = imgData.src;
+        img.style.width = imgData.width;
+        newImageBox.style.left = imgData.left;
+        newImageBox.style.top = imgData.top;
+        newImageBox.style.transform = imgData.transform;
+
+        imageBoxes.push(newImageBox);
+        makeDraggable(newImageBox);
+        makeRotatable(newImageBox);
+
+        // Add resize
+        const resizeHandle = newImageBox.querySelector('.resize-handle');
+        let resizing = false, startW, sx;
+        resizeHandle.addEventListener("mousedown", e => {
+          e.stopPropagation();
+          resizing = true;
+          sx = e.clientX;
+          startW = img.offsetWidth;
+        });
+        document.addEventListener("mousemove", e => {
+          if (!resizing) return;
+          let w = startW + (e.clientX - sx);
+          w = Math.max(40, Math.min(w, frame.clientWidth));
+          img.style.width = w + "px";
+        });
+        document.addEventListener("mouseup", () => resizing = false);
+
+        newImageBox.addEventListener("mousedown", (e) => {
+          if (e.target.classList.contains("rotate-handle") || e.target.classList.contains("resize-handle")) return;
+          select(newImageBox);
+        });
+      });
+
+      localStorage.removeItem('temp_design_state');
+    }
+
+    /* ================= IMAGE UPLOAD ================= */
+    imageInput.onchange = e => {
+      const f = e.target.files[0];
+      if (!f) return;
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        // Create new image box
+        const newImageBox = document.createElement('div');
+        newImageBox.className = 'draggable';
+        newImageBox.innerHTML = `
+      <div class="rotate-handle"></div>
+      <img>
+      <div class="resize-handle"></div>
+    `;
+        frame.appendChild(newImageBox);
+
+        const img = newImageBox.querySelector('img');
+        img.src = reader.result; // data URL
+        img.style.width = "120px";
+        center(newImageBox);
+
+        // Add to array
+        imageBoxes.push(newImageBox);
+
+        // Make draggable and rotatable
+        makeDraggable(newImageBox);
+        makeRotatable(newImageBox);
+        addDeleteButton(newImageBox); // Add delete button to image
+
+        // Add resize
+        const resizeHandle = newImageBox.querySelector('.resize-handle');
+        let resizing = false, startW, sx;
+        resizeHandle.addEventListener("mousedown", e => {
+          e.stopPropagation();
+          resizing = true;
+          sx = e.clientX;
+          startW = img.offsetWidth;
+        });
+        document.addEventListener("mousemove", e => {
+          if (!resizing) return;
+          let w = startW + (e.clientX - sx);
+          w = Math.max(40, Math.min(w, frame.clientWidth));
+          img.style.width = w + "px";
+        });
+        document.addEventListener("mouseup", () => resizing = false);
+
+        // Add to select
+        newImageBox.addEventListener("mousedown", (e) => {
+          if (e.target.classList.contains("rotate-handle") || e.target.classList.contains("resize-handle")) return;
+          select(newImageBox);
+        });
+      };
+      reader.readAsDataURL(f);
+    };
+
+    /* ================= CENTER ================= */
+    function center(el) {
+      el.style.left = (frame.clientWidth - el.offsetWidth) / 2 + "px";
+      el.style.top = (frame.clientHeight - el.offsetHeight) / 2 + "px";
+    }
+
+    /* ================= SELECT ================= */
+    function select(el) {
+      // Deselect previous
+      if (selectedElement) {
+        selectedElement.classList.remove("selected");
+      }
+      selectedElement = el;
+      el.classList.add("selected");
+    }
+
+    // Deselect on click outside
+    document.addEventListener("click", e => {
+      if (selectedElement && !selectedElement.contains(e.target)) {
+        selectedElement.classList.remove("selected");
+        selectedElement = null;
+      }
+    });
+
+    // Add to select on mousedown (but deselect handled by document click)
+    [textBox, ...imageBoxes].forEach(el => {
+      el.addEventListener("mousedown", (e) => {
+        // Prevent deselect if clicking on handle
+        if (e.target.classList.contains("rotate-handle") || e.target.classList.contains("resize-handle")) return;
+        select(el);
+      });
+    });
+
+    /* ================= DELETE BUTTON ================= */
+    function addDeleteButton(element) {
+      const deleteBtn = document.createElement('div');
+      deleteBtn.className = 'delete-handle';
+      deleteBtn.innerHTML = '×';
+      // Hide by default, show on hover
+      deleteBtn.style.cssText = 'position:absolute;top:-12px;right:-12px;width:28px;height:28px;background:#ff4444;color:white;border-radius:50%;cursor:pointer;display:none;align-items:center;justify-content:center;font-size:20px;font-weight:bold;z-index:100;box-shadow:0 2px 6px rgba(0,0,0,0.3);transition:background 0.2s,opacity 0.2s;opacity:0;';
+
+      deleteBtn.addEventListener('mouseover', () => {
+        deleteBtn.style.background = '#ff0000';
+      });
+
+      deleteBtn.addEventListener('mouseout', () => {
+        deleteBtn.style.background = '#ff4444';
+      });
+
+      deleteBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        element.remove();
+        // Remove from imageBoxes array if it's an image
+        if (imageBoxes.includes(element)) {
+          imageBoxes = imageBoxes.filter(box => box !== element);
+        }
+        // Clear selection if this element was selected
+        if (selectedElement === element) {
+          selectedElement = null;
+        }
+      });
+
+      element.appendChild(deleteBtn);
+    }
+
+    // Show delete buttons when hovering over the t-shirt frame
+    frame.addEventListener('mouseenter', () => {
+      document.querySelectorAll('.delete-handle').forEach(btn => {
+        btn.style.display = 'flex';
+        btn.style.opacity = '1';
+      });
+    });
+
+    frame.addEventListener('mouseleave', () => {
+      document.querySelectorAll('.delete-handle').forEach(btn => {
+        btn.style.display = 'none';
+        btn.style.opacity = '0';
+      });
+    });
+
+    /* ================= DRAG ================= */
+    function makeDraggable(el) {
+      let dragging = false, startX, startY;
+
+      el.addEventListener("mousedown", e => {
+        if (e.target.classList.contains("resize-handle") ||
+          e.target.classList.contains("rotate-handle") ||
+          e.target.classList.contains("delete-handle")) return;
+
+        dragging = true;
+        const r = el.getBoundingClientRect();
+        startX = e.clientX - r.left;
+        startY = e.clientY - r.top;
+      });
+
+      document.addEventListener("mousemove", e => {
+        if (!dragging) return;
+        const fr = frame.getBoundingClientRect();
+        let x = e.clientX - fr.left - startX;
+        let y = e.clientY - fr.top - startY;
+
+        x = Math.max(0, Math.min(x, fr.width - el.offsetWidth));
+        y = Math.max(0, Math.min(y, fr.height - el.offsetHeight));
+
+        el.style.left = x + "px";
+        el.style.top = y + "px";
+      });
+
+      document.addEventListener("mouseup", () => dragging = false);
+    }
+
+    /* ================= ROTATE ================= */
+    function makeRotatable(el) {
+      // Initialize rotation state for this element
+      rotationMap.set(el, 0);
+
+      const handle = el.querySelector(".rotate-handle");
+      let rotating = false, cx, cy, start;
+
+      handle.addEventListener("mousedown", e => {
+        e.stopPropagation();
+        rotating = true;
+        // Get current rotation from state
+        const currentRot = rotationMap.get(el) || 0;
+        // Calculate center of element (works even if already rotated due to transform-origin center)
+        const r = el.getBoundingClientRect();
+        cx = r.left + r.width / 2;
+        cy = r.top + r.height / 2;
+        // Adjust start angle to account for current rotation, making it cumulative
+        start = Math.atan2(e.clientY - cy, e.clientX - cx) - (currentRot * Math.PI / 180);
+      });
+
+      document.addEventListener("mousemove", e => {
+        if (!rotating) return;
+        const ang = Math.atan2(e.clientY - cy, e.clientX - cx);
+        // Calculate new rotation angle cumulatively
+        const newRot = (ang - start) * 180 / Math.PI;
+        // Store new rotation in state
+        rotationMap.set(el, newRot);
+        // Apply rotation transform (only rotate, preserving other potential transforms if any)
+        el.style.transform = `rotate(${newRot}deg)`;
+      });
+
+      document.addEventListener("mouseup", () => rotating = false);
+    }
+
+    /* ================= RESIZE TEXT ================= */
+    const textResize = textBox.querySelector(".resize-handle");
+    let textResizing = false, textStartW, textStartH, textSx, textSy, textStartFont;
+
+    textResize.addEventListener("mousedown", e => {
+      e.stopPropagation();
+      textResizing = true;
+      textSx = e.clientX;
+      textSy = e.clientY;
+      textStartW = textBox.offsetWidth;
+      textStartH = textBox.offsetHeight;
+      textStartFont = parseInt(window.getComputedStyle(textLayer).fontSize);
+    });
+
+    document.addEventListener("mousemove", e => {
+      if (!textResizing) return;
+      let deltaX = e.clientX - textSx;
+      let deltaY = e.clientY - textSy;
+      let newW = Math.max(100, textStartW + deltaX); // Min width 100px
+      let newH = Math.max(50, textStartH + deltaY);  // Min height 50px
+      textBox.style.width = newW + "px";
+      textBox.style.height = newH + "px";
+      // Scale font size proportionally (initial font 28px at 220px width)
+      let scale = newW / 220;
+      textLayer.style.fontSize = Math.max(14, textStartFont * scale) + "px";
+    });
+
+    document.addEventListener("mouseup", () => textResizing = false);
+
+    /* ================= INIT ================= */
+    document.addEventListener("keydown", e => {
+      if (!selectedElement) return;
+      if (e.key !== "Delete" && e.key !== "Backspace") return;
+
+      if (selectedElement === textBox) {
+        textLayer.textContent = "Your Text";
+        textInput.value = "";
+        // Do not reset transform to preserve rotation
+        center(textBox);
+      } else if (imageBoxes.includes(selectedElement)) {
+        selectedElement.remove();
+        imageBoxes = imageBoxes.filter(box => box !== selectedElement);
+      }
+
+      selectedElement.classList.remove("selected");
+      selectedElement = null;
+    });
+
+    /* ================= INIT ================= */
+    // Initialize fabric & fit
+    updateShirtImage();
+
+    // Add size change listener for dynamic pricing
+    document.getElementById('sizeSelect').addEventListener('change', updatePriceDisplay);
+
+    // Initialize textBox after window loads to ensure frame has correct dimensions
+    window.addEventListener('load', () => {
+      center(textBox);
+      makeDraggable(textBox);
+      makeRotatable(textBox);
+      addDeleteButton(textBox); // Add delete button to text box
+
+      // Restore temp design state if exists
+      restoreTempDesignState();
+    });
+  </script>
+
+  <script src="nav.js"></script>
+
+</body>
+
+</html>

@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>MadebyU — Community</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="icon" type="image/png" sizes="32x32" href="MadebyUlogo.png" />
+</head>
+
+<body>
+
+  <header class="site-header">
+    <a href="index.html" class="logo-link">
+      <div class="logo">
+        <img src="Textlogo.png" alt="MadebyU" class="logo-img">
+      </div>
+    </a>
+
+    <nav class="main-nav" id="main-nav">
+      <!-- Nav links populated by JS -->
+    </nav>
+  </header>
+
+  <main class="community-layout">
+
+    <!-- Left sidebar -->
+    <aside class="panel left-panel">
+      <div class="user-profile-sidebar"
+        onclick="location.href='profile.html?user='+encodeURIComponent(JSON.parse(localStorage.getItem('mby_user') || '{}').id || '')"
+        style="cursor:pointer;padding:12px;background:#fff;border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,0.06);margin-bottom:18px;display:flex;align-items:center;gap:12px">
+        <img id="sidebarAvatar" src="" alt="Profile" style="width:48px;height:48px;border-radius:50%;object-fit:cover">
+        <div style="flex:1;min-width:0">
+          <div id="sidebarName"
+            style="font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">User</div>
+          <div style="font-size:12px;color:#666">View Profile</div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:18px;min-height:200px;padding:20px">
+        <h3>Trending</h3>
+        <div id="trendingList"></div>
+      </div>
+
+      <div class="panel" style="margin-top:18px;min-height:200px;padding:20px">
+        <h3>Following</h3>
+        <div id="followingList">You are not following anyone yet.</div>
+      </div>
+    </aside>
+
+    <!-- Main feed -->
+    <section class="panel main-panel">
+      <div class="trending-designs">
+        <h3>Trending Designs</h3>
+        <div id="trendingDesigns" class="trending-row"></div>
+      </div>
+
+      <div class="feed">
+        <h3>Latest from creators</h3>
+        <div id="feed"></div>
+      </div>
+    </section>
+
+    <!-- Right sidebar -->
+    <aside class="panel right-panel">
+      <div>
+        <h3>Suggested Creators</h3>
+        <div id="suggestedCreators"></div>
+      </div>
+
+      <div style="margin-top:18px">
+        <h3>Recently Active</h3>
+        <div id="recentActive"></div>
+      </div>
+    </aside>
+
+  </main>
+
+  <footer class="site-footer">
+    <p>© <span id="year"></span> MadebyU. All rights reserved.</p>
+  </footer>
+
+  <!-- Design preview modal -->
+  <div id="designModal" class="panel"
+    style="display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2000;max-width:900px;width:90%;padding:24px;">
+    <button id="closeModal" class="btn" style="float:right">Close</button>
+    <div id="modalContent" style="display:flex;gap:20px;align-items:center;flex-wrap:wrap"></div>
+  </div>
+
+  <!-- Size selection modal -->
+  <div id="sizeModal" class="panel"
+    style="display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2100;max-width:400px;width:90%;padding:24px;">
+    <h3 style="margin-top:0">Select Size</h3>
+    <div style="display:flex;flex-direction:column;gap:12px;margin:20px 0">
+      <button class="size-option-btn" data-size="S">Small (S)</button>
+      <button class="size-option-btn" data-size="M">Medium (M)</button>
+      <button class="size-option-btn" data-size="L">Large (L)</button>
+      <button class="size-option-btn" data-size="XL">Extra Large (XL)</button>
+      <button class="size-option-btn" data-size="XXL">XXL</button>
+    </div>
+    <button id="closeSizeModal" class="btn btn-secondary" style="width:100%">Cancel</button>
+  </div>
+
+  <script>
+    document.getElementById('year').textContent = new Date().getFullYear();
+  </script>
+
+  <script src="nav.js"></script>
+  <script src="community.js"></script>
+
+</body>
+
+</html>
