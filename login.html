@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>MadebyU – Login</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" sizes="32x32" href="MadebyUlogo.png" />
+
+  <!-- Styles -->
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<header class="site-header">
+  <div class="logo">
+  <img src="Textlogo.png" alt="MadebyU" class="logo-img">
+  </div>
+
+  <nav class="main-nav" id="main-nav">
+    <!-- Nav links populated by JS -->
+  </nav>
+</header>
+
+<main>
+
+<section class="auth-section">
+  <div class="auth-card">
+
+    <h1 class="auth-title">Welcome back</h1>
+    <p class="auth-subtitle">
+      Log in to continue designing your tees.
+    </p>
+
+    <div class="auth-social">
+      <button class="btn auth-social-btn">Continue with Google</button>
+      <button class="btn auth-social-btn">Continue with Apple</button>
+    </div>
+
+    <div class="auth-divider">
+      <span></span>
+      <p>or</p>
+      <span></span>
+    </div>
+
+    <form id="loginForm" class="auth-form">
+      <!-- Name field shown for Signup mode only -->
+      <label class="field-label" id="nameLabel" style="display:none">Name</label>
+      <input
+        id="name"
+        type="text"
+        class="text-input"
+        placeholder="Your name"
+        style="display:none"
+      />
+      <label class="field-label">Email</label>
+      <input
+        id="email"
+        type="email"
+        class="text-input"
+        placeholder="you@example.com"
+        required
+      />
+
+      <label class="field-label">Password</label>
+      <input
+        id="password"
+        type="password"
+        class="text-input"
+        placeholder="••••••••"
+        required
+      />
+
+      <div class="auth-row">
+        <label class="remember-me">
+          <input type="checkbox" />
+          <span>Remember me</span>
+        </label>
+
+        <a href="#" class="auth-link">Forgot password?</a>
+      </div>
+
+      <button type="submit" id="authSubmit" class="btn btn-primary btn-wide auth-submit">
+        Login
+      </button>
+      <div id="authError" style="color:#b91c1c;margin-top:10px;display:none"></div>
+    </form>
+
+    <p class="auth-footer-text">
+      New to MadebyU?
+      <a href="#" id="toggleMode" class="auth-link">Create an account</a>
+    </p>
+
+  </div>
+</section>
+
+</main>
+
+<footer class="site-footer">
+  <p>© <span id="year"></span> MadebyU. All rights reserved.</p>
+</footer>
+
+<script>
+  document.getElementById("year").textContent =
+    new Date().getFullYear();
+</script>
+
+  <script>
+    // Frontend-only auth: supports Signup and Login with client-side storage
+    // Data keys:
+    //  - mby_users : array of { name, email, password }
+    //  - mby_user  : current logged-in user object
+
+    const nameInput = document.getElementById('name');
+    const nameLabel = document.getElementById('nameLabel');
+    const emailInput = document.getElementById('email');
+    const passwordInput = document.getElementById('password');
+    const authSubmit = document.getElementById('authSubmit');
+    const authError = document.getElementById('authError');
+    const toggleMode = document.getElementById('toggleMode');
+
+    // Simple email validation
+    function isValidEmail(email) {
+      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    }
+
+    function loadUsers() {
+      try {
+        return JSON.parse(localStorage.getItem('mby_users') || '[]');
+      } catch (e) { return []; }
+    }
+
+    function saveUsers(users) {
+      localStorage.setItem('mby_users', JSON.stringify(users));
+    }
+
+    function findUserByEmail(email) {
+      const users = loadUsers();
+      return users.find(u => u.email.toLowerCase() === email.toLowerCase());
+    }
+
+    function setCurrentUser(user) {
+      localStorage.setItem('mby_user', JSON.stringify(user));
+      // ensure following list exists for community usage
+      if (!localStorage.getItem('mby_following')) {
+        localStorage.setItem('mby_following', JSON.stringify([]));
+      }
+    }
+
+    // Auth mode: 'login' or 'signup'
+    let mode = 'login';
+
+    // Redirect if already logged in
+    if (localStorage.getItem('mby_user')) {
+      window.location.href = 'community.html';
+    }
+
+    // Toggle between Login and Signup modes
+    toggleMode.addEventListener('click', (e) => {
+      e.preventDefault();
+      clearError();
+      if (mode === 'login') {
+        mode = 'signup';
+        nameInput.style.display = '';
+        nameLabel.style.display = '';
+        authSubmit.textContent = 'Create account';
+        toggleMode.textContent = 'Already have an account? Log in';
+        document.querySelector('.auth-title').textContent = 'Create account';
+        document.querySelector('.auth-subtitle').textContent = 'Sign up to join the MadebyU community.';
+      } else {
+        mode = 'login';
+        nameInput.style.display = 'none';
+        nameLabel.style.display = 'none';
+        authSubmit.textContent = 'Login';
+        toggleMode.textContent = 'Create an account';
+        document.querySelector('.auth-title').textContent = 'Welcome back';
+        document.querySelector('.auth-subtitle').textContent = 'Log in to continue designing your tees.';
+      }
+    });
+
+    function showError(msg) {
+      authError.style.display = 'block';
+      authError.textContent = msg;
+    }
+
+    function clearError() {
+      authError.style.display = 'none';
+      authError.textContent = '';
+    }
+
+    // Handle form submission for both login and signup
+    document.getElementById('loginForm').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      clearError();
+      authSubmit.disabled = true;
+
+      const email = emailInput.value.trim();
+      const password = passwordInput.value;
+      const name = nameInput.value.trim();
+
+      // Basic validation
+      if (!email || !isValidEmail(email)) {
+        showError('Please enter a valid email address.');
+        authSubmit.disabled = false;
+        return;
+      }
+      if (!password || password.length < 6) {
+        showError('Password must be at least 6 characters.');
+        authSubmit.disabled = false;
+        return;
+      }
+
+      const existing = findUserByEmail(email);
+
+      if (mode === 'signup') {
+        // Signup flow
+        if (existing) {
+          showError('An account with this email already exists. Please log in.');
+          authSubmit.disabled = false;
+          return;
+        }
+
+        // Name fallback: derive from email if not provided
+        const displayName = name || email.split('@')[0];
+        const newUser = { name: displayName, email, password };
+        const users = loadUsers();
+        users.push(newUser);
+        saveUsers(users);
+
+        // Set current user and redirect
+        setCurrentUser({ name: displayName, email });
+        window.location.href = localStorage.getItem('temp_design_state') ? 'design.html' : 'community.html';
+        return;
+      }
+
+      // Login flow
+      if (!existing) {
+        showError('No account found with that email. Please sign up.');
+        authSubmit.disabled = false;
+        return;
+      }
+      if (existing.password !== password) {
+        showError('Incorrect password. Please try again.');
+        authSubmit.disabled = false;
+        return;
+      }
+
+      // Successful login
+      setCurrentUser({ name: existing.name, email: existing.email });
+      window.location.href = localStorage.getItem('temp_design_state') ? 'design.html' : 'community.html';
+    });
+
+  </script>
+
+<script src="nav.js"></script>
+
+</body>
+</html>
