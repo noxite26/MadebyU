@@ -208,7 +208,8 @@
       const skippedItems = [];
       
       container.innerHTML = cart.map((item, index) => {
-        const displayName = item.title;  // Use item.title for display name
+        // Use item.name with fallback to "Custom Design" (never undefined)
+        const displayName = item.name && item.name.trim() ? item.name : 'Custom Design';
         
         // Skip items missing unitPrice or unitPrice is not a number
         if (item.unitPrice === undefined) {
@@ -229,13 +230,38 @@
         const itemTotal = unitPrice * quantity;  // Use item.unitPrice * item.quantity for totals
         total += itemTotal;
 
+        // Recover preview image if not in cart item
+        let previewImage = item.image || '';
+        if (!previewImage && item.designId) {
+          try {
+            const currentUser = JSON.parse(localStorage.getItem('mby_user') || 'null');
+            if (currentUser && currentUser.email) {
+              const users = JSON.parse(localStorage.getItem('mby_users') || '[]');
+              const userRecord = users.find(u => u && u.email && u.email.toLowerCase() === currentUser.email.toLowerCase());
+              
+              if (userRecord && userRecord.id) {
+                const allDesigns = JSON.parse(localStorage.getItem('mby_designs') || '{}');
+                const userDesigns = allDesigns[userRecord.id] || [];
+                const design = userDesigns.find(d => d && d.id === item.designId);
+                
+                if (design && design.image) {
+                  previewImage = design.image;
+                  console.log('✅ Recovered design preview image for checkout:', { designId: item.designId, itemIndex: index });
+                }
+              }
+            }
+          } catch (e) {
+            console.warn('⚠️  Could not recover design image for checkout:', { designId: item.designId, error: e.message });
+          }
+        }
+
         return `
           <div class="order-item">
-            <img src="${item.image || ''}" alt="${displayName}" class="order-item-img" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iODAiIGhlaWdodD0iODAiIHZpZXdCb3g9IjAgMCA4MCA4MCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZGRkIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iOCIgeT0iOCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iOCIgcnk9IjgiPjwvcmVjdD48Y2lyY2xlIGN4PSI0MCIgY3k9IjQwIiByPSIxMiI+PC9jaXJjbGU+PC9zdmc+'">
+            <img src="${previewImage}" alt="${displayName}" class="order-item-img" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iODAiIGhlaWdodD0iODAiIHZpZXdCb3g9IjAgMCA4MCA4MCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZGRkIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iOCIgeT0iOCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iOCIgcnk9IjgiPjwvcmVjdD48Y2lyY2xlIGN4PSI0MCIgY3k9IjQwIiByPSIxMiI+PC9jaXJjbGU+PC9zdmc+'">
             <div class="order-item-details">
               <h4>${displayName}</h4>
               <p class="order-item-meta">Size: ${size} • Quantity: ${quantity}</p>
-              <p class="order-item-meta">Source: ${item.source || 'Community'}</p>
+              <p class="order-item-meta">Source: ${item.source || 'Custom'}</p>
             </div>
             <div class="order-item-price">${formatPrice(itemTotal)}</div>
           </div>

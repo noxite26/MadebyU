@@ -139,30 +139,54 @@
 
   function addToCart(designId, designName) {
     showSizeSelector(designId, designName, (size) => {
-      const cart = JSON.parse(localStorage.getItem('mby_cart') || '[]');
+      // Calculate pricing
+      const basePrice = 699;
+      const unitPrice = calculateUnitPrice(basePrice, size);
+
+      // Add to cart
+      const cart = JSON.parse(localStorage.getItem('cart') || '[]');
       const existing = cart.find(item => item.designId === designId && item.size === size);
 
       if (existing) {
         existing.quantity += 1;
       } else {
-        cart.push({ designId, size, quantity: 1, name: designName });
+        cart.push({
+          designId,
+          name: designName,
+          size,
+          quantity: 1,
+          basePrice,
+          unitPrice
+        });
       }
-      localStorage.setItem('mby_cart', JSON.stringify(cart));
+      localStorage.setItem('cart', JSON.stringify(cart));
       alert(`${designName} (${size}) added to cart!`);
     });
   }
 
   function orderDesign(designId) {
     showSizeSelector(designId, 'Design', (size) => {
-      const cart = JSON.parse(localStorage.getItem('mby_cart') || '[]');
+      // Calculate pricing
+      const basePrice = 699;
+      const unitPrice = calculateUnitPrice(basePrice, size);
+
+      // Add to cart
+      const cart = JSON.parse(localStorage.getItem('cart') || '[]');
       const existing = cart.find(item => item.designId === designId && item.size === size);
 
       if (existing) {
         existing.quantity += 1;
       } else {
-        cart.push({ designId, size, quantity: 1, name: 'Design' });
+        cart.push({
+          designId,
+          name: 'Design',
+          size,
+          quantity: 1,
+          basePrice,
+          unitPrice
+        });
       }
-      localStorage.setItem('mby_cart', JSON.stringify(cart));
+      localStorage.setItem('cart', JSON.stringify(cart));
       window.location.href = 'cart.html';
     });
   }
@@ -244,7 +268,7 @@
               ${isCreated ? `<button class="btn btn-sm ${isPublic ? 'btn-secondary' : 'btn-primary'}" onclick="toggleVisibility('${design.id}')">${isPublic ? 'Make Private' : 'Make Public'}</button>` : ''}
               <button class="btn btn-sm btn-secondary" onclick="addToCart('${design.id}', '${title}')">Add to Cart</button>
               <button class="btn btn-sm btn-primary" onclick="orderDesign('${design.id}')">Order</button>
-              <button class="btn btn-sm btn-secondary" style="background:#ff4444;color:white;border-color:#ff4444" onclick="deleteDesign('${design.id}')">Delete</button>
+              <button class="btn btn-sm btn-destructive" onclick="deleteDesign('${design.id}')">Delete</button>
             </div>
           </div>
         </div>
@@ -277,7 +301,19 @@
       const orderDate = new Date(order.date || Date.now());
       const formattedDate = orderDate.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
       const items = order.items || [];
-      const total = order.total || items.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+      
+      // Calculate total: use order.total if valid, otherwise compute from items
+      let total = 0;
+      if (typeof order.total === 'number' && order.total > 0 && !isNaN(order.total)) {
+        total = order.total;
+      } else {
+        // Fallback: sum unitPrice × quantity for each item (read-only calculation)
+        total = items.reduce((sum, item) => {
+          const unitPrice = parseInt(item.unitPrice) || 0;
+          const quantity = parseInt(item.quantity) || 0;
+          return sum + (unitPrice * quantity);
+        }, 0);
+      }
 
       return `
         <div class="order-card">
@@ -289,9 +325,19 @@
             <span class="order-status ${order.status || 'pending'}">${order.status || 'Pending'}</span>
           </div>
           <div class="order-items">
-            ${items.map(item => `<div class="order-item"><span>${item.name || 'Design'} (${item.size || 'N/A'})</span><span>₹${item.price * item.quantity}</span></div>`).join('')}
+            ${items.map(item => {
+              // Safely coerce unitPrice and quantity to numbers
+              const unitPrice = parseInt(item.unitPrice) || 0;
+              const quantity = parseInt(item.quantity) || 1;
+              const itemTotal = unitPrice * quantity;
+              
+              // Guard against NaN
+              const displayPrice = isNaN(itemTotal) ? '₹0' : `₹${itemTotal.toLocaleString('en-IN')}`;
+              
+              return `<div class="order-item"><span>${item.title || item.name || 'Design'} (${item.size || 'N/A'})</span><span>${displayPrice}</span></div>`;
+            }).join('')}
           </div>
-          <div class="order-footer"><strong>Total: ₹${total.toLocaleString('en-IN')}</strong></div>
+          <div class="order-footer"><strong>Total: ${isNaN(total) ? '₹0' : `₹${total.toLocaleString('en-IN')}`}</strong></div>
         </div>
       `;
     }).join('');
@@ -419,3 +465,5 @@
   renderDesigns();
 
 })();
+
+

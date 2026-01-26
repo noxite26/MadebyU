@@ -72,7 +72,7 @@ function updateQuantity(index, quantity) {
 
 function getDesignInfo(designId) {
   // Check external designs (from community)
-  if (designId.startsWith('ext_')) {
+  if (designId && designId.startsWith('ext_')) {
     const imageIndex = parseInt(designId.split('_')[1]) - 1;
     const externalImages = [
       '1.jpg', '2.png', '3.png', '4.png', '5.png', '6.png', '7.png', '8.png', '9.jpg',
@@ -80,35 +80,100 @@ function getDesignInfo(designId) {
       '18.jpg', '19.jpg', '20.png', '21.jpg', '22.jpg', '23.png', '24.png', '25.png',
       '26.png', '27.png'
     ];
-    return {
-      image: `GRT-shirt/${externalImages[imageIndex]}`,
-      name: 'Community Design',
-      source: 'Community'
-    };
-  }
-
-  // Check user designs (custom designs)
-  const currentUser = JSON.parse(localStorage.getItem('mby_user'));
-  if (!currentUser) {
-    return { image: '', name: 'Unknown Design', source: 'Custom' };
-  }
-
-  const allDesigns = JSON.parse(localStorage.getItem('mby_designs') || '{}');
-
-  // Search in all users' designs (in case they added someone else's public design)
-  for (const userId in allDesigns) {
-    const userDesigns = allDesigns[userId] || [];
-    const design = userDesigns.find(d => d.id === designId);
-    if (design) {
+    if (imageIndex >= 0 && imageIndex < externalImages.length) {
       return {
-        image: design.image,
-        name: design.name || 'Custom Design',
-        source: 'Custom'
+        id: designId,
+        image: `GRT-shirt/${externalImages[imageIndex]}`,
+        name: 'Community Design',
+        source: 'Community'
       };
     }
   }
 
-  return { image: '', name: 'Design', source: 'Unknown' };
+  // Check user designs (custom designs)
+  try {
+    // Get current user from localStorage
+    const currentUserJSON = localStorage.getItem('mby_user');
+    if (!currentUserJSON) {
+      console.log('⚠️  DEFENSIVE: No logged-in user found (mby_user missing)');
+      return null;
+    }
+
+    const currentUser = JSON.parse(currentUserJSON);
+    if (!currentUser || !currentUser.email) {
+      console.log('⚠️  DEFENSIVE: Current user malformed or missing email', currentUser);
+      return null;
+    }
+
+    // Find the user in mby_users to get their userId
+    const usersJSON = localStorage.getItem('mby_users');
+    if (!usersJSON) {
+      console.log('⚠️  DEFENSIVE: mby_users not found');
+      return null;
+    }
+
+    const users = JSON.parse(usersJSON);
+    if (!Array.isArray(users)) {
+      console.log('⚠️  DEFENSIVE: mby_users is not an array', typeof users);
+      return null;
+    }
+
+    // Find user by email
+    const user = users.find(u => u && u.email && u.email.toLowerCase() === currentUser.email.toLowerCase());
+    if (!user || !user.id) {
+      console.log('⚠️  DEFENSIVE: User not found in mby_users or missing id', {
+        currentUserEmail: currentUser.email,
+        usersCount: users.length
+      });
+      return null;
+    }
+
+    // Get designs for this user
+    const designsJSON = localStorage.getItem('mby_designs');
+    if (!designsJSON) {
+      console.log('⚠️  DEFENSIVE: mby_designs not found');
+      return null;
+    }
+
+    const allDesigns = JSON.parse(designsJSON);
+    if (!allDesigns || typeof allDesigns !== 'object') {
+      console.log('⚠️  DEFENSIVE: mby_designs is not an object', typeof allDesigns);
+      return null;
+    }
+
+    // Get designs for this specific user
+    const userDesigns = allDesigns[user.id];
+    if (!userDesigns || !Array.isArray(userDesigns)) {
+      console.log('⚠️  DEFENSIVE: User has no designs or designs malformed', {
+        userId: user.id,
+        hasDesigns: !!userDesigns,
+        designsType: userDesigns ? typeof userDesigns : 'undefined'
+      });
+      return null;
+    }
+
+    // Find the specific design
+    const design = userDesigns.find(d => d && d.id === designId);
+    if (!design) {
+      console.log('⚠️  DEFENSIVE: Design not found in user designs', {
+        designId,
+        userId: user.id,
+        designCount: userDesigns.length
+      });
+      return null;
+    }
+
+    // Return design with image
+    return {
+      id: design.id,
+      image: design.image || '',
+      name: design.name || 'Custom Design',
+      source: 'Custom'
+    };
+  } catch (error) {
+    console.error('❌ ERROR in getDesignInfo():', error);
+    return null;
+  }
 }
 
 // ============================================================================
@@ -194,10 +259,18 @@ function renderCart() {
     // Trust unitPrice (calculated at add-to-cart time or defensively calculated above)
     const basePrice = item.basePrice;
     const sizeModifier = unitPrice - basePrice;
-    const displayName = item.title;
+    // Use item.name with fallback to "Custom Design" to avoid undefined
+    const displayName = item.name && item.name.trim() ? item.name : 'Custom Design';
     const size = item.size;
     const quantity = item.quantity;
     const itemTotal = unitPrice * quantity;  // DO NOT recalculate - trust unitPrice
+    
+    // Retrieve design info (including image) from mby_designs, not from cart item
+    const designInfo = getDesignInfo(item.designId);
+    const designImage = designInfo && designInfo.image ? designInfo.image : '';
+    
+    // Determine source label with safe fallback
+    const sourceLabel = item.source && item.source.trim() ? item.source : 'Custom';
     
     total += itemTotal;
     
@@ -211,17 +284,28 @@ function renderCart() {
       pricingFormula: `${basePrice} + ${sizeModifier} = ${unitPrice}`,
       quantity,
       itemTotal,
-      itemCalculation: `${unitPrice} × ${quantity} = ${itemTotal}`
+      itemCalculation: `${unitPrice} × ${quantity} = ${itemTotal}`,
+      hasImage: !!designImage,
+      source: sourceLabel
     });
+    
+    // Build image or placeholder HTML based on whether image exists
+    let imageHTML = '';
+    if (designImage) {
+      imageHTML = `<img src="${designImage}" alt="${displayName}" class="cart-item-image" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iODBwIiBoZWlnaHQ9IjgwIiB2aWV3Qm94PSIwIDAgODAgODAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2RkZCIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxyZWN0IHg9IjgiIHk9IjgiIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgcng9IjgiIHJ5PSI4Ij48L3JlY3Q+PGNpcmNsZSBjeD0iNDAiIGN5PSI0MCIgcj0iMTIiPjwvY2lyY2xlPjwvc3ZnPg=='">`;
+    } else {
+      // No image available - render styled placeholder instead
+      imageHTML = `<div class="cart-item-placeholder" style="width: 80px; height: 80px; background: linear-gradient(135deg, #e0e0e0 0%, #f0f0f0 100%); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #999; text-align: center; padding: 8px;">No Preview</div>`;
+    }
     
     return `
     <div class="cart-item">
-      <img src="${item.image || ''}" alt="${displayName}" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iODBwIiBoZWlnaHQ9IjgwIiB2aWV3Qm94PSIwIDAgODAgODAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2RkZCIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxyZWN0IHg9IjgiIHk9IjgiIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgcng9IjgiIHJ5PSI4Ij48L3JlY3Q+PGNpcmNsZSBjeD0iNDAiIGN5PSI0MCIgcj0iMTIiPjwvY2lyY2xlPjwvc3ZnPg=='">
+      ${imageHTML}
       <div class="cart-item-details">
         <h4 class="cart-item-title">${displayName}</h4>
-        <p class="cart-item-meta">Size: ${item.size} • Source: ${item.source || 'Community'}</p>
+        <p class="cart-item-meta">Size: ${size} • Source: ${sourceLabel}</p>
         <div class="cart-item-controls">
-          <input type="number" value="${item.quantity}" min="1" max="99" class="quantity-input" onchange="updateQuantity(${index}, this.value)">
+          <input type="number" value="${quantity}" min="1" max="99" class="quantity-input" onchange="updateQuantity(${index}, this.value)">
           <button onclick="removeFromCart(${index})" class="btn-remove">Remove</button>
         </div>
       </div>

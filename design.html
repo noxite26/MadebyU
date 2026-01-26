@@ -258,7 +258,7 @@
       textBox.innerHTML = `
         <div class="rotate-handle"></div>
         <div class="delete-handle">✕</div>
-        <span class="text-layer">${textValue}</span>
+        <span class="text-layer" contenteditable="true" spellcheck="false" autocorrect="off">${textValue}</span>
         <div class="resize-handle"></div>
       `;
       
@@ -282,6 +282,12 @@
       // Initialize rotation state
       rotationMap.set(textBox, 0);
       
+      // Track if text is being edited
+      textBox.isEditingText = false;
+      
+      // Track if user has actually edited this text box (used for smart deletion)
+      textBox.hasUserEdited = false;
+      
       // Add to tracking array
       textBoxes.push(textBox);
       
@@ -291,6 +297,7 @@
       setupTextBoxDelete(textBox);
       setupTextBoxSelect(textBox);
       setupTextBoxResize(textBox);
+      setupTextBoxEdit(textBox);
       
       // Select this new text box
       select(textBox);
@@ -306,6 +313,21 @@
         if (e.target.classList.contains('rotate-handle') || 
             e.target.classList.contains('resize-handle') ||
             e.target.classList.contains('delete-handle')) {
+          return;
+        }
+        // If clicking on text layer, focus it and place cursor at end
+        const textLayer = textBox.querySelector('.text-layer');
+        if (e.target === textLayer || textLayer.contains(e.target)) {
+          e.stopPropagation();
+          textBox.isEditingText = true;
+          // Focus and place cursor at end
+          textLayer.focus();
+          const range = document.createRange();
+          range.selectNodeContents(textLayer);
+          range.collapse(false);
+          const sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
           return;
         }
         select(textBox);
@@ -345,6 +367,41 @@
       
       document.addEventListener('mouseup', () => {
         resizing = false;
+      });
+    }
+    
+    function setupTextBoxEdit(textBox) {
+      const textLayer = textBox.querySelector('.text-layer');
+      
+      // Sync text-layer changes to textInput and track user edits
+      textLayer.addEventListener('input', (e) => {
+        const textInput = document.getElementById('textInput');
+        textInput.value = textLayer.textContent;
+        // Mark that user has edited this text box
+        textBox.hasUserEdited = true;
+      });
+      
+      // Handle focus: mark as editing
+      textLayer.addEventListener('focus', (e) => {
+        textBox.isEditingText = true;
+      });
+      
+      // Handle blur: stop editing and delete if empty and never edited
+      textLayer.addEventListener('blur', (e) => {
+        textBox.isEditingText = false;
+        
+        // Delete text box ONLY if:
+        // 1. Text is empty after blur
+        // 2. User has never edited this text box (hasUserEdited === false)
+        // This allows users to fully backspace and retype without deletion
+        if (textLayer.textContent.trim() === '' && !textBox.hasUserEdited) {
+          deleteTextBox(textBox);
+        }
+      });
+      
+      // Prevent drag when typing inside text layer
+      textLayer.addEventListener('mousedown', (e) => {
+        e.stopPropagation();
       });
     }
     
@@ -410,9 +467,11 @@
         // No text boxes exist and user started typing - create one
         createTextBox(newText);
       } else if (selectedTextBox && newText) {
-        // Update selected text box
+        // Update selected text box - only if not currently editing in contenteditable
         const textLayer = selectedTextBox.querySelector('.text-layer');
-        textLayer.textContent = newText;
+        if (!selectedTextBox.isEditingText) {
+          textLayer.textContent = newText;
+        }
       }
     });
 
@@ -421,6 +480,8 @@
     if (addTextBtn) {
       addTextBtn.addEventListener('click', () => {
         const newText = textInput.value.trim() || 'Your Text';
+        // Clear input after creating text box
+        textInput.value = '';
         createTextBox(newText);
       });
     }
@@ -514,8 +575,52 @@
       });
     }
 
+    /* ================= ADD TO CART TOAST NOTICE ================= */
+    function showAddToCartNotice() {
+      // Create toast container if it doesn't exist
+      let toastContainer = document.getElementById('design-toast-container');
+      if (!toastContainer) {
+        toastContainer = document.createElement('div');
+        toastContainer.id = 'design-toast-container';
+        toastContainer.style.position = 'fixed';
+        toastContainer.style.top = '80px';
+        toastContainer.style.left = '50%';
+        toastContainer.style.transform = 'translateX(-50%)';
+        toastContainer.style.zIndex = '1002';
+        toastContainer.style.pointerEvents = 'none';
+        document.body.appendChild(toastContainer);
+      }
+
+      // Create toast element
+      const toast = document.createElement('div');
+      toast.className = 'design-toast';
+      toast.innerHTML = `
+        <div class="toast-title">Heads up</div>
+        <div class="toast-body">This adds your design to the cart for checkout. Preview may not be saved if storage is limited.</div>
+      `;
+
+      // Add to container
+      toastContainer.appendChild(toast);
+
+      // Trigger animation
+      requestAnimationFrame(() => {
+        toast.classList.add('show');
+      });
+
+      // Auto-dismiss after 2.5 seconds
+      setTimeout(() => {
+        toast.classList.remove('show');
+        setTimeout(() => {
+          toast.remove();
+        }, 300); // Match animation duration
+      }, 2500);
+    }
+
     /* ================= ADD TO CART ================= */
     function addCurrentDesignToCart() {
+      // Show contextual info notice
+      showAddToCartNotice();
+
       const currentUser = JSON.parse(localStorage.getItem('mby_user') || 'null');
       if (!currentUser) {
         // Save temp state and redirect to login
@@ -528,8 +633,9 @@
       const sizeSelect = document.getElementById('sizeSelect');
       const selectedSize = sizeSelect.value;
 
-      // Generate design name
-      const designName = generateDesignName();
+      // For user-created designs, do NOT auto-generate a name
+      // Let the cart display "Custom Design" as the default
+      const designName = '';
 
       // Capture and save the design
       html2canvas(frame).then(canvas => {
@@ -538,23 +644,38 @@
         const userRecord = users.find(u => u.email.toLowerCase() === currentUser.email.toLowerCase());
         const userId = userRecord.id;
 
-        const designsKey = 'mby_designs';
-        const allDesigns = JSON.parse(localStorage.getItem(designsKey) || '{}');
-        allDesigns[userId] = allDesigns[userId] || [];
+        // Generate designId once (used for both design and cart)
         const designId = 'd_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
 
-        // Save design
-        allDesigns[userId].push({
-          id: designId,
-          image: imageData,
-          name: designName,
-          visibility: 'private', // Auto-save as private when adding to cart
-          createdAt: new Date().toISOString()
-        });
-        localStorage.setItem(designsKey, JSON.stringify(allDesigns));
+        // ===== ATTEMPT TO SAVE DESIGN (with quota error handling) =====
+        try {
+          const designsKey = 'mby_designs';
+          const allDesigns = JSON.parse(localStorage.getItem(designsKey) || '{}');
+          allDesigns[userId] = allDesigns[userId] || [];
 
-        // Add to cart
-        const cart = JSON.parse(localStorage.getItem('mby_cart') || '[]');
+          // Save design
+          allDesigns[userId].push({
+            id: designId,
+            image: imageData,
+            name: designName,
+            visibility: 'private', // Auto-save as private when adding to cart
+            createdAt: new Date().toISOString()
+          });
+          localStorage.setItem(designsKey, JSON.stringify(allDesigns));
+        } catch (e) {
+          // Log warning but DO NOT stop execution
+          if (e.name === 'QuotaExceededError') {
+            console.warn('⚠️  Storage quota exceeded: Design was not saved to profile. Cart item added successfully.');
+          } else {
+            console.warn('⚠️  Failed to save design:', e.message);
+          }
+          // Continue to cart logic regardless of failure
+        }
+
+        // ===== CART LOGIC ALWAYS EXECUTES (outside try/catch) =====
+        const cart = JSON.parse(localStorage.getItem('cart') || '[]');
+        const basePrice = 699;
+        const unitPrice = calculateUnitPrice(basePrice, selectedSize);
         const existing = cart.find(item => item.designId === designId && item.size === selectedSize);
 
         if (existing) {
@@ -562,14 +683,15 @@
         } else {
           cart.push({
             designId,
+            name: designName,
             size: selectedSize,
             quantity: 1,
-            name: designName
+            basePrice,
+            unitPrice
           });
         }
 
-        localStorage.setItem('mby_cart', JSON.stringify(cart));
-        alert(`${designName} (${selectedSize}) added to cart!`);
+        localStorage.setItem('cart', JSON.stringify(cart));
         localStorage.removeItem('temp_design_state');
       });
     }
@@ -771,6 +893,12 @@
     // Deselect on click outside
     document.addEventListener("click", e => {
       if (selectedElement && !selectedElement.contains(e.target)) {
+        // Blur text editing if active, but ONLY if not currently editing
+        // Allow user to clear and retype without interference
+        const textLayer = selectedElement.querySelector('.text-layer');
+        if (textLayer && textLayer === document.activeElement && !selectedElement.isEditingText) {
+          textLayer.blur();
+        }
         selectedElement.classList.remove("selected");
         selectedElement = null;
         selectedTextBox = null;
@@ -816,33 +944,54 @@
 
     /* ================= DRAG ================= */
     function makeDraggable(el) {
-      let dragging = false, startX, startY;
+      let dragging = false, startX, startY, targetX, targetY;
+      let frameBounds, rafId = null;
 
       el.addEventListener("mousedown", e => {
-        if (e.target.classList.contains("resize-handle") ||
-          e.target.classList.contains("rotate-handle") ||
-          e.target.classList.contains("delete-handle")) return;
+        // Disable dragging if editing text or on handles
+        if (el.isEditingText || 
+            e.target.classList.contains("resize-handle") ||
+            e.target.classList.contains("rotate-handle") ||
+            e.target.classList.contains("delete-handle")) return;
 
         dragging = true;
         const r = el.getBoundingClientRect();
         startX = e.clientX - r.left;
         startY = e.clientY - r.top;
+        // Cache frame dimensions once
+        frameBounds = frame.getBoundingClientRect();
       });
 
       document.addEventListener("mousemove", e => {
         if (!dragging) return;
-        const fr = frame.getBoundingClientRect();
-        let x = e.clientX - fr.left - startX;
-        let y = e.clientY - fr.top - startY;
-
-        x = Math.max(0, Math.min(x, fr.width - el.offsetWidth));
-        y = Math.max(0, Math.min(y, fr.height - el.offsetHeight));
-
-        el.style.left = x + "px";
-        el.style.top = y + "px";
+        
+        // Track position but don't apply immediately
+        targetX = e.clientX - frameBounds.left - startX;
+        targetY = e.clientY - frameBounds.top - startY;
+        
+        // Apply constraints
+        targetX = Math.max(0, Math.min(targetX, frameBounds.width - el.offsetWidth));
+        targetY = Math.max(0, Math.min(targetY, frameBounds.height - el.offsetHeight));
+        
+        // Use RAF for smooth position updates
+        if (!rafId) {
+          rafId = requestAnimationFrame(() => {
+            if (dragging) {
+              el.style.left = targetX + "px";
+              el.style.top = targetY + "px";
+            }
+            rafId = null;
+          });
+        }
       });
 
-      document.addEventListener("mouseup", () => dragging = false);
+      document.addEventListener("mouseup", () => {
+        if (dragging && rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        dragging = false;
+      });
     }
 
     /* ================= ROTATE ================= */
@@ -895,7 +1044,17 @@
 
       // Handle text box deletion
       if (selectedElement.classList.contains('text-box-item')) {
-        deleteTextBox(selectedElement);
+        // Check if user is actively editing text
+        const textLayer = selectedElement.querySelector('.text-layer');
+        const isEditingText = textLayer && 
+                              textLayer.contentEditable === 'true' && 
+                              document.activeElement === textLayer;
+        
+        // Only delete if NOT editing text
+        if (!isEditingText) {
+          deleteTextBox(selectedElement);
+        }
+        // If editing, allow normal Backspace/Delete behavior in text
       } else if (imageBoxes.includes(selectedElement)) {
         // Handle image deletion
         selectedElement.remove();
@@ -921,6 +1080,7 @@
     });
   </script>
 
+  <script src="pricing-utils.js"></script>
   <script src="nav.js"></script>
   <script src="routing-test-matrix.js"></script>
 
