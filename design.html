@@ -65,17 +65,12 @@
         <!-- shirtBase remains the single base image; we'll swap to files in /t-shirt/ using JS -->
         <img id="shirtBase" src="t-shirt/WSF.png" alt="T-shirt preview">
 
-        <!-- TEXT -->
-        <div id="textBox" class="draggable">
-          <div class="rotate-handle"></div>
-          <span id="textLayer">Your Text</span>
-          <div class="resize-handle"></div>
-        </div>
+        <!-- TEXT BOXES WILL BE ADDED HERE DYNAMICALLY -->
 
         <!-- IMAGES WILL BE ADDED HERE DYNAMICALLY -->
       </div>
 
-      <p class="price" id="priceDisplay">₹2,499 · High-quality printing included</p>
+      <p class="price" id="priceDisplay">₹699 · High-quality printing included</p>
     </section>
 
     <!-- RIGHT PANEL -->
@@ -87,6 +82,8 @@
           <input id="textInput" type="text" placeholder="Type your text" class="text-input-large">
           <button id="fontToggle" class="btn btn-primary" title="Cycle font">Letter</button>
         </div>
+        
+        <button id="addTextBtn" class="btn btn-secondary btn-block" style="margin-top:12px;padding:10px 16px;font-size:14px;font-weight:600;border-radius:8px">+ Add Text</button>
 
         <label>Letter Spacing</label>
         <input type="range" id="spacing" min="-2" max="10" value="0">
@@ -124,15 +121,12 @@
     const frame = document.getElementById("frame");
     const shirtBase = document.getElementById("shirtBase");
 
-    const textBox = document.getElementById("textBox");
-    const textLayer = document.getElementById("textLayer");
-
     let selectedElement = null;
     let imageBoxes = [];
 
     // Price calculation
     function calculatePrice(size) {
-      const basePrice = 2499; // S, M, L
+      const basePrice = 699; // S, M, L
       const sizeAddons = {
         'S': 0, 'M': 0, 'L': 0,
         'XL': 100, 'XXL': 200, 'XXXL': 300
@@ -164,6 +158,10 @@
 
     // Rotation state management: WeakMap to store current rotation angle per element
     const rotationMap = new WeakMap();
+    
+    // Text box management
+    let textBoxes = []; // Array to store all text box elements
+    let selectedTextBox = null; // Currently selected text box (for text operations)
 
     /* ================= FABRIC COLOR & FIT (STATEFUL) ================= */
 
@@ -247,19 +245,151 @@
     // Ensure preview shows initial combination
     updateShirtImage();
 
-    /* ================= TEXT CONTROLS ================= */
-    textInput.oninput = e => textLayer.textContent = e.target.value || " ";
-    spacing.oninput = e => textLayer.style.letterSpacing = e.target.value + "px";
+    /* ================= TEXT BOX FACTORY ================= */
+    
+    /**
+     * Creates a new text box element with all handles and event listeners
+     * @param {string} textValue - Initial text content (default: 'Your Text')
+     * @returns {HTMLElement} - The created text box element
+     */
+    function createTextBox(textValue = 'Your Text') {
+      const textBox = document.createElement('div');
+      textBox.className = 'draggable text-box-item';
+      textBox.innerHTML = `
+        <div class="rotate-handle"></div>
+        <div class="delete-handle">✕</div>
+        <span class="text-layer">${textValue}</span>
+        <div class="resize-handle"></div>
+      `;
+      
+      frame.appendChild(textBox);
+      center(textBox);
+      
+      // Set default text box styles
+      textBox.style.width = '220px';
+      textBox.style.height = '70px';
+      textBox.style.fontWeight = '700';
+      textBox.style.display = 'flex';
+      textBox.style.alignItems = 'center';
+      textBox.style.justifyContent = 'center';
+      
+      // Get the text layer element
+      const textLayer = textBox.querySelector('.text-layer');
+      textLayer.style.fontFamily = fonts[fontIndex];
+      textLayer.style.color = '#000';
+      textLayer.style.fontSize = '28px';
+      
+      // Initialize rotation state
+      rotationMap.set(textBox, 0);
+      
+      // Add to tracking array
+      textBoxes.push(textBox);
+      
+      // Setup all interactions
+      makeDraggable(textBox);
+      makeRotatable(textBox);
+      setupTextBoxDelete(textBox);
+      setupTextBoxSelect(textBox);
+      setupTextBoxResize(textBox);
+      
+      // Select this new text box
+      select(textBox);
+      selectedTextBox = textBox;
+      
+      return textBox;
+    }
 
-    // Text color swatches: show selected swatch and apply color
-    document.querySelectorAll("[data-color]").forEach(c =>
-      c.onclick = () => {
-        document.querySelectorAll('[data-color]').forEach(s => s.classList.remove('active-swatch'));
-        c.classList.add('active-swatch');
-        textLayer.style.color = c.dataset.color;
+    /* ================= TEXT BOX INTERACTIONS ================= */
+    
+    function setupTextBoxSelect(textBox) {
+      textBox.addEventListener('mousedown', (e) => {
+        if (e.target.classList.contains('rotate-handle') || 
+            e.target.classList.contains('resize-handle') ||
+            e.target.classList.contains('delete-handle')) {
+          return;
+        }
+        select(textBox);
+        selectedTextBox = textBox;
+      });
+    }
+    
+    function setupTextBoxResize(textBox) {
+      const resizeHandle = textBox.querySelector('.resize-handle');
+      let resizing = false, startW, startH, sx, sy, startFont;
+      
+      resizeHandle.addEventListener('mousedown', (e) => {
+        e.stopPropagation();
+        resizing = true;
+        sx = e.clientX;
+        sy = e.clientY;
+        startW = textBox.offsetWidth;
+        startH = textBox.offsetHeight;
+        const textLayer = textBox.querySelector('.text-layer');
+        startFont = parseInt(window.getComputedStyle(textLayer).fontSize);
+      });
+      
+      document.addEventListener('mousemove', (e) => {
+        if (!resizing) return;
+        const deltaX = e.clientX - sx;
+        const deltaY = e.clientY - sy;
+        let newW = Math.max(100, startW + deltaX);
+        let newH = Math.max(50, startH + deltaY);
+        textBox.style.width = newW + 'px';
+        textBox.style.height = newH + 'px';
+        
+        // Scale font size proportionally
+        const textLayer = textBox.querySelector('.text-layer');
+        let scale = newW / 220;
+        textLayer.style.fontSize = Math.max(14, startFont * scale) + 'px';
+      });
+      
+      document.addEventListener('mouseup', () => {
+        resizing = false;
+      });
+    }
+    
+    function setupTextBoxDelete(textBox) {
+      const deleteHandle = textBox.querySelector('.delete-handle');
+      
+      deleteHandle.addEventListener('mouseover', () => {
+        deleteHandle.style.background = 'rgba(44, 142, 145, 1)';
+        deleteHandle.style.boxShadow = '0 6px 16px rgba(44, 142, 145, 0.4)';
+      });
+      
+      deleteHandle.addEventListener('mouseout', () => {
+        deleteHandle.style.background = 'rgba(44, 142, 145, 0.85)';
+        deleteHandle.style.boxShadow = '0 4px 12px rgba(0,0,0,0.3)';
+      });
+      
+      deleteHandle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        deleteTextBox(textBox);
+      });
+    }
+    
+    function deleteTextBox(textBox) {
+      // Remove from DOM
+      textBox.remove();
+      
+      // Remove from tracking array
+      textBoxes = textBoxes.filter(box => box !== textBox);
+      
+      // Clear selection if this was selected
+      if (selectedTextBox === textBox) {
+        selectedTextBox = null;
       }
-    );
+      if (selectedElement === textBox) {
+        selectedElement = null;
+      }
+      
+      // Clear text input if no text boxes remain
+      if (textBoxes.length === 0) {
+        textInput.value = '';
+      }
+    }
 
+    /* ================= TEXT CONTROLS ================= */
+    
     // Font toggle (cycles through a small set of fonts) and shows the current font name
     const fonts = [
       '"Helvetica Neue", Arial, sans-serif',
@@ -270,21 +400,74 @@
     ];
     const fontLabels = ['Sans', 'Serif', 'Mono', 'Handwritten', 'Classic'];
     let fontIndex = 0;
+
+    // Text input handler: update selected text box or create new one
+    const textInput = document.getElementById('textInput');
+    textInput.addEventListener('input', (e) => {
+      const newText = e.target.value.trim();
+      
+      if (!selectedTextBox && newText && textBoxes.length === 0) {
+        // No text boxes exist and user started typing - create one
+        createTextBox(newText);
+      } else if (selectedTextBox && newText) {
+        // Update selected text box
+        const textLayer = selectedTextBox.querySelector('.text-layer');
+        textLayer.textContent = newText;
+      }
+    });
+
+    // Add Text button handler
+    const addTextBtn = document.getElementById('addTextBtn');
+    if (addTextBtn) {
+      addTextBtn.addEventListener('click', () => {
+        const newText = textInput.value.trim() || 'Your Text';
+        createTextBox(newText);
+      });
+    }
+
+    // Font toggle: apply to selected text box
     const fontToggle = document.getElementById('fontToggle');
     if (fontToggle) {
-      // initialize label and font
-      textLayer.style.fontFamily = fonts[fontIndex];
       fontToggle.textContent = fontLabels[fontIndex];
 
       fontToggle.addEventListener('click', () => {
+        if (!selectedTextBox) {
+          alert('Please select or create a text box first');
+          return;
+        }
         fontIndex = (fontIndex + 1) % fonts.length;
+        const textLayer = selectedTextBox.querySelector('.text-layer');
         textLayer.style.fontFamily = fonts[fontIndex];
         fontToggle.textContent = fontLabels[fontIndex];
-        // briefly flash the button to indicate change
         fontToggle.classList.add('btn-active');
         setTimeout(() => fontToggle.classList.remove('btn-active'), 250);
       });
     }
+
+    // Letter spacing: apply to selected text box
+    const spacing = document.getElementById('spacing');
+    if (spacing) {
+      spacing.addEventListener('input', (e) => {
+        if (selectedTextBox) {
+          const textLayer = selectedTextBox.querySelector('.text-layer');
+          textLayer.style.letterSpacing = e.target.value + 'px';
+        }
+      });
+    }
+
+    // Text color swatches: apply to selected text box
+    document.querySelectorAll('[data-color]').forEach(c => {
+      c.addEventListener('click', () => {
+        if (!selectedTextBox) {
+          alert('Please select or create a text box first');
+          return;
+        }
+        document.querySelectorAll('[data-color]').forEach(s => s.classList.remove('active-swatch'));
+        c.classList.add('active-swatch');
+        const textLayer = selectedTextBox.querySelector('.text-layer');
+        textLayer.style.color = c.dataset.color;
+      });
+    });
 
     /* ================= FIT SELECTION ================= */
     document.querySelectorAll(".fit-btn").forEach(btn =>
@@ -395,17 +578,21 @@
       const designState = {
         selectedColor,
         selectedFit,
-        text: {
-          content: textLayer.textContent,
-          color: textLayer.style.color,
-          fontFamily: textLayer.style.fontFamily,
-          letterSpacing: textLayer.style.letterSpacing,
-          left: textBox.style.left,
-          top: textBox.style.top,
-          width: textBox.style.width,
-          height: textBox.style.height,
-          transform: textBox.style.transform
-        },
+        textBoxes: textBoxes.map(box => {
+          const textLayer = box.querySelector('.text-layer');
+          return {
+            content: textLayer.textContent,
+            color: textLayer.style.color,
+            fontFamily: textLayer.style.fontFamily,
+            letterSpacing: textLayer.style.letterSpacing,
+            fontSize: textLayer.style.fontSize,
+            left: box.style.left,
+            top: box.style.top,
+            width: box.style.width,
+            height: box.style.height,
+            transform: box.style.transform
+          };
+        }),
         images: imageBoxes.map(box => {
           const img = box.querySelector('img');
           return {
@@ -439,17 +626,24 @@
       });
       updateShirtImage();
 
-      // Restore text
-      textLayer.textContent = state.text.content;
-      textLayer.style.color = state.text.color;
-      textLayer.style.fontFamily = state.text.fontFamily;
-      textLayer.style.letterSpacing = state.text.letterSpacing;
-      textBox.style.left = state.text.left;
-      textBox.style.top = state.text.top;
-      textBox.style.width = state.text.width;
-      textBox.style.height = state.text.height;
-      textBox.style.transform = state.text.transform;
-      textInput.value = state.text.content;
+      // Remove the initial text box created in init
+      textBoxes.forEach(box => box.remove());
+      textBoxes = [];
+
+      // Restore text boxes
+      state.textBoxes.forEach(textData => {
+        const textBox = createTextBox(textData.content);
+        const textLayer = textBox.querySelector('.text-layer');
+        textLayer.style.color = textData.color;
+        textLayer.style.fontFamily = textData.fontFamily;
+        textLayer.style.letterSpacing = textData.letterSpacing;
+        textLayer.style.fontSize = textData.fontSize;
+        textBox.style.left = textData.left;
+        textBox.style.top = textData.top;
+        textBox.style.width = textData.width;
+        textBox.style.height = textData.height;
+        textBox.style.transform = textData.transform;
+      });
 
       // Restore images
       state.images.forEach(imgData => {
@@ -457,6 +651,7 @@
         newImageBox.className = 'draggable';
         newImageBox.innerHTML = `
       <div class="rotate-handle"></div>
+      <div class="delete-handle">✕</div>
       <img>
       <div class="resize-handle"></div>
     `;
@@ -472,6 +667,7 @@
         imageBoxes.push(newImageBox);
         makeDraggable(newImageBox);
         makeRotatable(newImageBox);
+        addDeleteButton(newImageBox); // Add delete button listener
 
         // Add resize
         const resizeHandle = newImageBox.querySelector('.resize-handle');
@@ -511,6 +707,7 @@
         newImageBox.className = 'draggable';
         newImageBox.innerHTML = `
       <div class="rotate-handle"></div>
+      <div class="delete-handle">✕</div>
       <img>
       <div class="resize-handle"></div>
     `;
@@ -576,36 +773,30 @@
       if (selectedElement && !selectedElement.contains(e.target)) {
         selectedElement.classList.remove("selected");
         selectedElement = null;
+        selectedTextBox = null;
       }
     });
 
-    // Add to select on mousedown (but deselect handled by document click)
-    [textBox, ...imageBoxes].forEach(el => {
-      el.addEventListener("mousedown", (e) => {
-        // Prevent deselect if clicking on handle
-        if (e.target.classList.contains("rotate-handle") || e.target.classList.contains("resize-handle")) return;
-        select(el);
-      });
-    });
-
-    /* ================= DELETE BUTTON ================= */
+    /* ================= DELETE BUTTON (FOR IMAGES) ================= */
     function addDeleteButton(element) {
       const deleteBtn = document.createElement('div');
       deleteBtn.className = 'delete-handle';
-      deleteBtn.innerHTML = '×';
-      // Hide by default, show on hover
-      deleteBtn.style.cssText = 'position:absolute;top:-12px;right:-12px;width:28px;height:28px;background:#ff4444;color:white;border-radius:50%;cursor:pointer;display:none;align-items:center;justify-content:center;font-size:20px;font-weight:bold;z-index:100;box-shadow:0 2px 6px rgba(0,0,0,0.3);transition:background 0.2s,opacity 0.2s;opacity:0;';
+      deleteBtn.innerHTML = '✕';
 
       deleteBtn.addEventListener('mouseover', () => {
-        deleteBtn.style.background = '#ff0000';
+        deleteBtn.style.background = 'rgba(44, 142, 145, 1)';
+        deleteBtn.style.boxShadow = '0 6px 16px rgba(44, 142, 145, 0.4)';
       });
 
       deleteBtn.addEventListener('mouseout', () => {
-        deleteBtn.style.background = '#ff4444';
+        deleteBtn.style.background = 'rgba(44, 142, 145, 0.85)';
+        deleteBtn.style.boxShadow = '0 4px 12px rgba(0,0,0,0.3)';
       });
 
       deleteBtn.addEventListener('click', (e) => {
         e.stopPropagation();
+        
+        // For images, remove from DOM
         element.remove();
         // Remove from imageBoxes array if it's an image
         if (imageBoxes.includes(element)) {
@@ -620,20 +811,8 @@
       element.appendChild(deleteBtn);
     }
 
-    // Show delete buttons when hovering over the t-shirt frame
-    frame.addEventListener('mouseenter', () => {
-      document.querySelectorAll('.delete-handle').forEach(btn => {
-        btn.style.display = 'flex';
-        btn.style.opacity = '1';
-      });
-    });
-
-    frame.addEventListener('mouseleave', () => {
-      document.querySelectorAll('.delete-handle').forEach(btn => {
-        btn.style.display = 'none';
-        btn.style.opacity = '0';
-      });
-    });
+    // Handles visibility is controlled by CSS via .selected and .draggable:hover
+    // No need for frame-level show/hide logic
 
     /* ================= DRAG ================= */
     function makeDraggable(el) {
@@ -672,81 +851,57 @@
       rotationMap.set(el, 0);
 
       const handle = el.querySelector(".rotate-handle");
-      let rotating = false, cx, cy, start;
+      let rotating = false, cx, cy, currentRotation;
 
       handle.addEventListener("mousedown", e => {
         e.stopPropagation();
         rotating = true;
-        // Get current rotation from state
-        const currentRot = rotationMap.get(el) || 0;
-        // Calculate center of element (works even if already rotated due to transform-origin center)
+        handle.style.cursor = "grabbing";
+        
+        // Get center of element in viewport coords (accounting for current rotation)
         const r = el.getBoundingClientRect();
         cx = r.left + r.width / 2;
         cy = r.top + r.height / 2;
-        // Adjust start angle to account for current rotation, making it cumulative
-        start = Math.atan2(e.clientY - cy, e.clientX - cx) - (currentRot * Math.PI / 180);
+        
+        // Store current rotation
+        currentRotation = rotationMap.get(el) || 0;
       });
 
       document.addEventListener("mousemove", e => {
         if (!rotating) return;
-        const ang = Math.atan2(e.clientY - cy, e.clientX - cx);
-        // Calculate new rotation angle cumulatively
-        const newRot = (ang - start) * 180 / Math.PI;
-        // Store new rotation in state
-        rotationMap.set(el, newRot);
-        // Apply rotation transform (only rotate, preserving other potential transforms if any)
-        el.style.transform = `rotate(${newRot}deg)`;
+        
+        // Calculate angle from center to mouse pointer
+        const dx = e.clientX - cx;
+        const dy = e.clientY - cy;
+        const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+        
+        // Apply the rotation
+        el.style.transform = `rotate(${angle}deg)`;
+        rotationMap.set(el, angle);
       });
 
-      document.addEventListener("mouseup", () => rotating = false);
+      document.addEventListener("mouseup", () => {
+        if (rotating) {
+          rotating = false;
+          handle.style.cursor = "grab";
+        }
+      });
     }
 
-    /* ================= RESIZE TEXT ================= */
-    const textResize = textBox.querySelector(".resize-handle");
-    let textResizing = false, textStartW, textStartH, textSx, textSy, textStartFont;
-
-    textResize.addEventListener("mousedown", e => {
-      e.stopPropagation();
-      textResizing = true;
-      textSx = e.clientX;
-      textSy = e.clientY;
-      textStartW = textBox.offsetWidth;
-      textStartH = textBox.offsetHeight;
-      textStartFont = parseInt(window.getComputedStyle(textLayer).fontSize);
-    });
-
-    document.addEventListener("mousemove", e => {
-      if (!textResizing) return;
-      let deltaX = e.clientX - textSx;
-      let deltaY = e.clientY - textSy;
-      let newW = Math.max(100, textStartW + deltaX); // Min width 100px
-      let newH = Math.max(50, textStartH + deltaY);  // Min height 50px
-      textBox.style.width = newW + "px";
-      textBox.style.height = newH + "px";
-      // Scale font size proportionally (initial font 28px at 220px width)
-      let scale = newW / 220;
-      textLayer.style.fontSize = Math.max(14, textStartFont * scale) + "px";
-    });
-
-    document.addEventListener("mouseup", () => textResizing = false);
-
-    /* ================= INIT ================= */
+    /* ================= DELETE KEY HANDLER ================= */
     document.addEventListener("keydown", e => {
       if (!selectedElement) return;
       if (e.key !== "Delete" && e.key !== "Backspace") return;
 
-      if (selectedElement === textBox) {
-        textLayer.textContent = "Your Text";
-        textInput.value = "";
-        // Do not reset transform to preserve rotation
-        center(textBox);
+      // Handle text box deletion
+      if (selectedElement.classList.contains('text-box-item')) {
+        deleteTextBox(selectedElement);
       } else if (imageBoxes.includes(selectedElement)) {
+        // Handle image deletion
         selectedElement.remove();
         imageBoxes = imageBoxes.filter(box => box !== selectedElement);
+        selectedElement = null;
       }
-
-      selectedElement.classList.remove("selected");
-      selectedElement = null;
     });
 
     /* ================= INIT ================= */
@@ -756,19 +911,18 @@
     // Add size change listener for dynamic pricing
     document.getElementById('sizeSelect').addEventListener('change', updatePriceDisplay);
 
-    // Initialize textBox after window loads to ensure frame has correct dimensions
+    // Initialize after window loads
     window.addEventListener('load', () => {
-      center(textBox);
-      makeDraggable(textBox);
-      makeRotatable(textBox);
-      addDeleteButton(textBox); // Add delete button to text box
-
+      // Create initial text box
+      createTextBox('Your Text');
+      
       // Restore temp design state if exists
       restoreTempDesignState();
     });
   </script>
 
   <script src="nav.js"></script>
+  <script src="routing-test-matrix.js"></script>
 
 </body>
 

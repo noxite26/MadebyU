@@ -37,7 +37,7 @@
     </svg>`
   };
 
-  // Build nav links in new order: Design, Gallery, Cart, Login/Username
+  // Build nav links in new order: Design, Gallery, Cart, Login/Username + Profile
   const navLinks = [
     {
       href: 'design.html',
@@ -79,7 +79,22 @@
       </span>
     </a>`;
   }).join('');
-
+  // Add profile link for logged-in users
+  if (currentUser) {
+    const profileLink = document.createElement('a');
+    profileLink.href = 'profile.html';
+    profileLink.className = `nav-link${currentPath === 'profile.html' ? ' active' : ''} nav-profile-link`;
+    profileLink.innerHTML = `
+      <span class="nav-link-content">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="8" r="4"></circle>
+          <path d="M4 20c0-3.314 3.58-6 8-6s8 2.686 8 6"></path>
+        </svg>
+        <span class="nav-text">My Profile</span>
+      </span>
+    </a>`;
+    mainNav.appendChild(profileLink);
+  }
   // Route protection for authenticated pages
   const protectedPages = ['community.html', 'profile.html', 'shop.html', 'cart.html', 'orders.html'];
   if (protectedPages.includes(currentPath) && !currentUser) {

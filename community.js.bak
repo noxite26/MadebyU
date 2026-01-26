@@ -1,0 +1,936 @@
+// community.js — Frontend-only mock community feed
+// Responsibilities:
+// - Protect page for authenticated users (mocked via localStorage)
+// - Render mock trending, feed, and suggestions
+// - Handle follow/unfollow stored in localStorage
+// - Open design modal and handle "Order" flow by setting selected design in localStorage
+
+(function () {
+  // Name generator for designs
+  const adjectives = ['Midnight', 'Urban', 'Neon', 'Quiet', 'After', 'Static', 'Concrete', 'Electric', 'Silent', 'Cosmic', 'Digital', 'Vintage', 'Abstract', 'Retro', 'Modern'];
+  const nouns = ['Bloom', 'Pulse', 'Drift', 'Chaos', 'Hours', 'Dreams', 'Rose', 'Wave', 'Echo', 'Shadow', 'Light', 'Storm', 'Flame', 'Mist', 'Void'];
+
+  function generateDesignName() {
+    const adj = adjectives[Math.floor(Math.random() * adjectives.length)];
+    const noun = nouns[Math.floor(Math.random() * nouns.length)];
+    return adj + ' ' + noun;
+  }
+
+  // Price calculation (shared logic with Design page)
+  function calculatePrice(size) {
+    const basePrice = 699; // S, M, L
+    const sizeAddons = {
+      'S': 0, 'M': 0, 'L': 0,
+      'XL': 100, 'XXL': 200, 'XXXL': 300
+    };
+    return basePrice + (sizeAddons[size] || 0);
+  }
+
+  function formatPrice(amount) {
+    return '₹' + amount.toLocaleString('en-IN');
+  }
+
+  // Cart utilities (shared with other pages)
+  function getCart() {
+    return JSON.parse(localStorage.getItem('mby_cart') || '[]');
+  }
+
+  function saveCart(cart) {
+    localStorage.setItem('mby_cart', JSON.stringify(cart));
+  }
+
+  function addDesignToCart(designId, designName, size, quantity) {
+    const cart = getCart();
+    const existing = cart.find(item => item.designId === designId && item.size === size);
+
+    if (existing) {
+      existing.quantity += quantity;
+    } else {
+      cart.push({
+        designId,
+        size,
+        quantity,
+        name: designName,
+        price: calculatePrice(size)
+      });
+    }
+
+    saveCart(cart);
+    return true;
+  }
+
+  // Helpers
+
+  // Logout function
+  window.logout = function () {
+    localStorage.removeItem('mby_user');
+    localStorage.removeItem('mby_following');
+    localStorage.setItem('mby_cart', '[]');
+    window.location.href = 'login.html';
+  };
+
+  // Check authentication
+  const currentUser = JSON.parse(localStorage.getItem('mby_user'));
+  if (!currentUser) {
+    window.location.href = 'login.html';
+    return;
+  }
+
+  // --- localStorage helpers for users ---
+  function loadUsers() { try { return JSON.parse(localStorage.getItem('mby_users') || '[]'); } catch (e) { return []; } }
+  function saveUsers(users) { localStorage.setItem('mby_users', JSON.stringify(users)); }
+
+  // Migration: Assign deterministic ids to users without them. Idempotent.
+  function migrateUsers() {
+    const users = loadUsers();
+    let changed = false;
+    users.forEach(u => {
+      if (!u.id) {
+        u.id = 'u_' + btoa(u.email || u.name).replace(/=+$/, '').slice(0, 8);
+        changed = true;
+      }
+    });
+    if (changed) saveUsers(users);
+  }
+  migrateUsers(); // Run once per load
+
+  // Ensure current user has an id and is in mby_users
+  function ensureCurrentUserInUsers() {
+    const users = loadUsers();
+    let existing = users.find(u => u.email === currentUser.email);
+    if (!existing) {
+      existing = { id: 'u_' + btoa(currentUser.email).replace(/=+$/, '').slice(0, 8), name: currentUser.name, email: currentUser.email, avatar: `https://i.pravatar.cc/80?u=${encodeURIComponent(currentUser.email)}` };
+      users.push(existing);
+      saveUsers(users);
+    }
+    return existing;
+  }
+  const currentUserFull = ensureCurrentUserInUsers();
+
+  // Set sidebar profile info
+  const sidebarAvatar = document.getElementById('sidebarAvatar');
+  const sidebarName = document.getElementById('sidebarName');
+  if (sidebarAvatar && sidebarName) {
+    sidebarAvatar.src = currentUserFull.avatar || `https://i.pravatar.cc/80?u=${encodeURIComponent(currentUser.email)}`;
+    sidebarName.textContent = currentUser.name;
+  }
+
+  // Get creators from mby_users (all users are creators for now)
+  function getCreators() {
+    const users = loadUsers();
+    // Always ensure we have some default creators besides the current user
+    const defaults = [
+      { id: 'c_alex', name: 'alex.studio', email: 'alex@example.com', avatar: 'https://i.pravatar.cc/80?img=12' },
+      { id: 'c_tess', name: 'tess.creates', email: 'tess@example.com', avatar: 'https://i.pravatar.cc/80?img=18' },
+      { id: 'c_mai', name: 'maidesigns', email: 'mai@example.com', avatar: 'https://i.pravatar.cc/80?img=24' },
+      { id: 'c_jo', name: 'jo_draws', email: 'jo@example.com', avatar: 'https://i.pravatar.cc/80?img=32' }
+    ];
+
+    // Add defaults if they don't exist
+    let changed = false;
+    defaults.forEach(def => {
+      if (!users.find(u => u.id === def.id)) {
+        users.push(def);
+        changed = true;
+      }
+    });
+    if (changed) saveUsers(users);
+
+    return users;
+  }
+  const creators = getCreators();
+
+  // External designs from GRT-shirt folder - assign to creators (excluding current user)
+  function getExternalDesigns() {
+    const externalImages = [
+      '1.jpg', '2.png', '3.png', '4.png', '5.png', '6.png', '7.png', '8.png', '9.jpg',
+      '10.png', '11.jpg', '12.jpg', '13.jpg', '14.jpg', '15.jpg', '16.jpg', '17.png',
+      '18.jpg', '19.jpg', '20.png', '21.jpg', '22.jpg', '23.png', '24.png', '25.png',
+      '26.png', '27.png'
+    ];
+
+    // Get creators excluding current user
+    const otherCreators = creators.filter(c => c.id !== currentUserFull.id);
+
+    // If no other creators, don't create designs (shouldn't happen with defaults)
+    if (otherCreators.length === 0) return [];
+
+    // Distribute designs across other creators only
+    const designs = [];
+    externalImages.forEach((img, i) => {
+      const creatorIndex = i % otherCreators.length;
+      const creator = otherCreators[creatorIndex];
+      designs.push({
+        id: `ext_${i + 1}`,
+        title: generateDesignName(),
+        img: `GRT-shirt/${img}`,
+        creator: creator.id
+      });
+    });
+    return designs;
+  }
+
+  const externalDesigns = getExternalDesigns();
+
+  // Mock data — now using real creator ids from external designs
+  const designs = externalDesigns.slice(0, 8); // Use first 8 external designs for mock data
+
+  const posts = designs.slice(0, 4).map((d, i) => ({
+    id: `p${i + 1}`,
+    userId: d.creator,
+    designId: d.id,
+    text: [
+      'Just dropped a new design — loving the colors!',
+      'Experimenting with new styles and patterns.',
+      'Retro vibes for summer merch.',
+      'Minimal lines, huge impact.'
+    ][i]
+  }));
+
+  // Persisted states
+  const followingKey = 'mby_following';
+  const likesKey = 'mby_likes';
+
+  function getFollowing() {
+    return JSON.parse(localStorage.getItem(followingKey) || '[]');
+  }
+
+  function setFollowing(arr) {
+    localStorage.setItem(followingKey, JSON.stringify(arr));
+  }
+
+  function toggleFollow(creatorId) {
+    const f = getFollowing();
+    const idx = f.indexOf(creatorId);
+    if (idx === -1) {
+      f.push(creatorId);
+    } else {
+      f.splice(idx, 1);
+    }
+    setFollowing(f);
+    renderFollowing();
+    renderFeed();
+    renderSuggested();
+  }
+
+  // Card shopping handler - add event listeners for size/quantity/cart on trending cards
+  function attachCardShoppingHandlers(cardElement, designId, designName) {
+    const sizeSelect = cardElement.querySelector('.card-size-select');
+    const priceDisplay = cardElement.querySelector('.card-price-display');
+    const qtyInput = cardElement.querySelector('.card-qty-input');
+    const addBtn = cardElement.querySelector('.card-add-to-cart-btn');
+
+    if (!sizeSelect || !priceDisplay || !qtyInput || !addBtn) return;
+
+    // Update price when size changes
+    sizeSelect.addEventListener('change', () => {
+      const price = calculatePrice(sizeSelect.value);
+      priceDisplay.textContent = formatPrice(price);
+    });
+
+    // Add to cart button
+    addBtn.addEventListener('click', (e) => {
+      e.stopPropagation(); // Prevent opening product modal
+      const size = sizeSelect.value;
+      const quantity = parseInt(qtyInput.value) || 1;
+      
+      if (quantity < 1) {
+        alert('Quantity must be at least 1');
+        return;
+      }
+
+      addDesignToCart(designId, designName, size, quantity);
+      alert(`Added ${quantity}x ${designName} (${size}) to cart!`);
+      
+      // Reset quantity
+      qtyInput.value = 1;
+    });
+  }
+
+  function showSizeSelector(designId, designName, callback) {
+    const modal = document.getElementById('sizeModal');
+    modal.style.display = 'block';
+
+    const sizeButtons = modal.querySelectorAll('.size-option-btn');
+
+    // Remove previous listeners
+    sizeButtons.forEach(btn => {
+      const newBtn = btn.cloneNode(true);
+      btn.parentNode.replaceChild(newBtn, btn);
+    });
+
+    // Add new listeners
+    modal.querySelectorAll('.size-option-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const size = btn.dataset.size;
+        modal.style.display = 'none';
+        callback(size);
+      });
+    });
+  }
+
+  function addDesignToCart(designId, size, designName) {
+    const cart = getCart();
+    const existing = cart.find(item => item.designId === designId && item.size === size);
+
+    if (existing) {
+      existing.quantity += 1;
+      alert(`Added another ${designName} (${size}) to cart! Quantity: ${existing.quantity}`);
+    } else {
+      cart.push({
+        designId,
+        size,
+        quantity: 1,
+        name: designName
+      });
+      alert(`${designName} (${size}) added to cart!`);
+    }
+
+    saveCart(cart);
+  }
+
+  // Close size modal
+  document.getElementById('closeSizeModal').addEventListener('click', () => {
+    document.getElementById('sizeModal').style.display = 'none';
+  });
+
+  // Maintain a followers map for simple follower counts and profile pages.
+  // Structure: { [creatorId]: [email1, email2, ...] }
+  function getFollowersMap() {
+    try { return JSON.parse(localStorage.getItem('mby_followers') || '{}'); } catch (e) { return {}; }
+  }
+  function setFollowersMap(m) { localStorage.setItem('mby_followers', JSON.stringify(m)); }
+
+  // Update followers map whenever current user follows/unfollows someone
+  function updateFollowersMap(creatorId, isNowFollowing) {
+    const map = getFollowersMap();
+    const email = currentUser.email;
+    map[creatorId] = map[creatorId] || [];
+    const idx = map[creatorId].indexOf(email);
+    if (isNowFollowing && idx === -1) {
+      map[creatorId].push(email);
+    } else if (!isNowFollowing && idx !== -1) {
+      map[creatorId].splice(idx, 1);
+    }
+    setFollowersMap(map);
+  }
+
+  // Render helpers
+  function resolveCreator(id) {
+    return creators.find(c => c.id === id) || { id: id, name: id, avatar: '' };
+  }
+
+  // Navigate to a creator's profile page. Centralized helper to keep navigation
+  // logic in one place and ensure URL encoding.
+  function goToProfile(creatorId) {
+    window.location.href = `profile.html?user=${encodeURIComponent(creatorId)}`;
+  }
+
+  // Render featured creators strip with avatars and tooltips
+  function renderCreatorAvatars() {
+    const container = document.getElementById('creatorsAvatars');
+    if (!container) return;
+
+    // Get top 8 creators (excluding current user) for the featured strip
+    const featuredCreators = creators
+      .filter(c => c.id !== currentUserFull.id)
+      .slice(0, 8);
+
+    if (!featuredCreators.length) {
+      container.innerHTML = '<p style="color: #999; font-size: 12px;">No creators available</p>';
+      return;
+    }
+
+    container.innerHTML = featuredCreators.map(creator => `
+      <div class="creator-avatar-item" onclick="goToProfile('${creator.id}')" title="${creator.name}">
+        <img src="${creator.avatar || 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMmM4ZTkxIiBzdHJva2Utd2lkdGg9IjIiPjxyZWN0IHg9IjQiIHk9IjQiIHdpZHRoPSI0MCIgaGVpZ2h0PSI0MCIgcng9IjgiPjwvcmVjdD48Y2lyY2xlIGN4PSIyNCIgY3k9IjEyIiByPSI0Ij48L2NpcmNsZT48cGF0aCBkPSJNIDQgMzAgYSAyMCAxNiAwIDAgMSA0MCAwIj48L3BhdGg+PC9zdmc+'}" alt="${creator.name}" style="width: 100%; height: 100%; object-fit: cover;">
+        <div class="creator-avatar-tooltip">${creator.name}</div>
+      </div>
+    `).join('');
+  }
+
+  function renderTrending() {
+    // Note: renderTrending() is now obsolete - sidebar no longer exists
+    // The trendingList element is no longer used in the desktop-first layout
+    return;
+    // Exclude designs created by current user
+    const trendingDesigns = designs.filter(d => d.creator !== currentUserFull.id).slice(0, 3);
+    const container = document.getElementById('trendingList');
+    if (!container) return;
+    if (!trendingDesigns.length) {
+      console.warn('No trending designs to render');
+      container.innerHTML = '<p>No trending designs yet.</p>';
+      return;
+    }
+    container.innerHTML = trendingDesigns.map(d => {
+      const c = resolveCreator(d.creator);
+      return `<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
+        <img src="${d.img}" alt="${d.title}" style="width:56px;height:72px;object-fit:cover;border-radius:8px" onerror="console.warn('Failed to load image: ${d.img}'); this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTYiIGhlaWdodD0iNzIiIHZpZXdCb3g9IjAgMCA1NiA3MiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZGRkIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iNCIgeT0iNCIgd2lkdGg9IjQ4IiBoZWlnaHQ9IjY0IiByeD0iOCIgcnk9IjgiPjwvcmVjdD48Y2lyY2xlIGN4PSIyOCIgY3k9IjM2IiBy0iMTIiPjwvY2lyY2xlPjwvc3ZnPg==';" />
+        <div>
+          <div style="font-weight:600">${d.title}</div>
+          <div style="font-size:13px;color:#666">by <a href="profile.html?user=${encodeURIComponent(c.id)}" style="color:inherit;text-decoration:none;cursor:pointer">${c.name}</a></div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function renderTrendingDesigns() {
+    // Exclude designs created by current user and only show public
+    const allDesigns = JSON.parse(localStorage.getItem('mby_designs') || '{}');
+    const publicDesigns = [];
+    for (const userId in allDesigns) {
+      if (userId !== currentUserFull.id) {
+        publicDesigns.push(...allDesigns[userId].filter(d => d.visibility === 'public'));
+      }
+    }
+    const trendingDesigns = [...publicDesigns, ...designs.filter(d => d.creator !== currentUserFull.id)].slice(0, 6);
+    const row = document.getElementById('trendingDesigns');
+    if (!row) return;
+    if (!trendingDesigns.length) {
+      console.warn('No trending designs to render');
+      row.innerHTML = '<p>No trending designs available.</p>';
+      return;
+    }
+    row.innerHTML = trendingDesigns.map((d) => {
+      const c = resolveCreator(d.creator || d.id.split('_')[0].replace('u_', ''));
+      
+      return `<div class="trend-card" data-id="${d.id}">
+        <div class="trend-card-image">
+          <img src="${d.image || d.img}" alt="${d.title || d.name}" onerror="console.warn('Failed to load image: ${d.image || d.img}'); this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjgwIiBoZWlnaHQ9IjMyMCIgdmlld0JveD0iMCAwIDI4MCAzMjAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2RkZCIgc3Ryb2tlLXdpZHRoPSIyIj48cmVjdCB4PSIyMCIgeT0iMjAiIHdpZHRoPSIyNDAiIGhlaWdodD0iMjgwIiByeD0iMjAiLz48Y2lyY2xlIGN4PSIxNDAiIGN5PSIxNjAiIHI9IjQwIi8+PC9zdmc+';" />
+        </div>
+        <div class="trend-card-content">
+          <h3 class="trend-card-title">${d.title || d.name}</h3>
+          <div class="trend-card-creator-name">${c.name}</div>
+        </div>
+      </div>`;
+    }).join('');
+
+    // Click to open product modal (marketplace)
+    row.querySelectorAll('.trend-card').forEach(el => {
+      el.addEventListener('click', (e) => {
+        openProductModal(el.dataset.id);
+      });
+    });
+  }
+
+  function renderFeed() {
+    // Note: renderFeed() is now obsolete - main feed removed from desktop-first layout
+    return;
+    const feed = document.getElementById('feed');
+    if (!feed) return;
+    if (!posts.length) {
+      console.warn('No posts to render');
+      feed.innerHTML = '<p>No posts yet. Follow some creators to see their designs!</p>';
+      return;
+    }
+    const following = getFollowing();
+
+    // Show all posts but highlight followed creators
+    feed.innerHTML = posts.map((post, idx) => {
+      const creator = resolveCreator(post.userId);
+      const design = designs.find(d => d.id === post.designId) || {};
+      const isFollowing = following.includes(creator.id);
+      
+      // Generate timestamps (relative to current time, going backwards)
+      const hoursAgo = (posts.length - idx) * 3;
+      const postDate = new Date(Date.now() - hoursAgo * 60 * 60 * 1000);
+      const timeStr = hoursAgo < 24 ? `${hoursAgo}h ago` : `${Math.floor(hoursAgo / 24)}d ago`;
+      
+      // Remix count indicator (mock data)
+      const remixCount = Math.floor(Math.random() * 25) + 5;
+      const isRemix = Math.random() > 0.6;
+      
+      return `<div class="timeline-item">
+        <div class="timeline-dot"></div>
+        <article class="feed-card">
+          <div class="feed-card-header">
+            <div class="feed-card-creator">
+              <a href="profile.html?user=${encodeURIComponent(creator.id)}" class="feed-card-creator-link">
+                <img src="${creator.avatar}" alt="${creator.name}" class="feed-card-creator-avatar" />
+              </a>
+              <div class="feed-card-creator-info">
+                <a href="profile.html?user=${encodeURIComponent(creator.id)}" class="feed-card-creator-name">
+                  ${creator.name}
+                </a>
+                <div class="feed-card-timestamp">${timeStr}</div>
+              </div>
+            </div>
+            ${isRemix ? '<div class="feed-card-remix-badge">🔄 Remix</div>' : ''}
+          </div>
+
+          <div class="feed-card-image">
+            <img src="${design.img}" alt="${design.title}" data-design="${design.id}" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAwIiBoZWlnaHQ9IjMwMCIgdmlld0JveD0iMCAwIDQwMCAzMDAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2RkZCIgc3Ryb2tlLXdpZHRoPSIyIj48cmVjdCB4PSIyMCIgeT0iMjAiIHdpZHRoPSIzNjAiIGhlaWdodD0iMjYwIiByeD0iMjAiLz48Y2lyY2xlIGN4PSIyMDAiIGN5PSIxNTAiIHI9IjQwIi8+PC9zdmc+'" class="feed-card-image-img" />
+          </div>
+
+          <div class="feed-card-content">
+            <h3 class="feed-card-title">${design.title}</h3>
+            <p class="feed-card-description">${post.text}</p>
+
+            <div class="feed-card-stats">
+              <span class="feed-stat">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+                </svg>
+                Featured
+              </span>
+              ${isRemix ? `<span class="feed-stat remix-stat">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M9 18h6M9 14h6M9 10h6M5 21h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2z"></path>
+                </svg>
+                ${remixCount} remixes
+              </span>` : ''}
+              <span class="feed-stat price-stat">₹2,499</span>
+            </div>
+          </div>
+
+          <div class="feed-card-actions">
+            <button class="feed-action-btn btn-follow" data-creator="${creator.id}">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M19 14s1-1 1-5V7c0-.5-.18-.97-.52-1.35C18.5 4.7 17.56 4 16.5 4h-11C4.44 4 3.5 4.7 3.48 5.65 3.18 6.03 3 6.5 3 7v2c0 4 1 5 1 5m2-1v-4m8 4v-4m-4 4v-4M6.75 2.75a.75.75 0 1 1 1.5 0 .75.75 0 0 1-1.5 0zm8 0a.75.75 0 1 1 1.5 0 .75.75 0 0 1-1.5 0z"/>
+              </svg>
+              ${isFollowing ? '✓ Following' : 'Follow'}
+            </button>
+            <button class="feed-action-btn btn-like" data-like-post="${post.id}">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+              </svg>
+              Like
+            </button>
+            <button class="feed-action-btn btn-cart" data-cart-design="${design.id}" data-design-name="${design.title}">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49c.08-.14.12-.31.12-.48 0-.55-.45-1-1-1H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z"/>
+              </svg>
+              Add to Cart
+            </button>
+          </div>
+        </article>
+      </div>`;
+    }).join('');
+
+    // Bind interactions
+    feed.querySelectorAll('.btn-follow').forEach(b => {
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = e.currentTarget.dataset.creator;
+        const wasFollowing = getFollowing().includes(id);
+        toggleFollow(id);
+        updateFollowersMap(id, !wasFollowing);
+        
+        // Update button state
+        if (!wasFollowing) {
+          e.currentTarget.textContent = '✓ Following';
+        } else {
+          e.currentTarget.textContent = 'Follow';
+        }
+      });
+    });
+
+    feed.querySelectorAll('.feed-card-image-img').forEach(img => {
+      img.addEventListener('click', (e) => openDesignModal(e.currentTarget.dataset.design));
+    });
+
+    // Bind like buttons in feed
+    feed.querySelectorAll('.btn-like').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const svg = btn.querySelector('svg');
+        btn.classList.toggle('liked');
+        if (svg.getAttribute('fill') === 'currentColor') {
+          svg.setAttribute('fill', 'none');
+          btn.style.color = '';
+        } else {
+          svg.setAttribute('fill', 'currentColor');
+          btn.style.color = '#ff4444';
+        }
+      });
+    });
+
+    // Bind add to cart buttons in feed
+    feed.querySelectorAll('.btn-cart').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const designId = e.currentTarget.dataset.cartDesign;
+        const designName = e.currentTarget.dataset.designName;
+        showSizeSelector(designId, designName, (size) => {
+          addDesignToCart(designId, size, designName);
+        });
+      });
+    });
+  }
+
+  function renderSuggested() {
+    const root = document.getElementById('suggestedCreators');
+    if (!root) return;
+    const following = getFollowing();
+    // Exclude current user from suggested creators
+    const suggestedCreators = creators.filter(c => c.id !== currentUserFull.id);
+    if (!suggestedCreators.length) {
+      console.warn('No suggested creators to render');
+      root.innerHTML = '<p>No suggested creators.</p>';
+      return;
+    }
+
+    root.innerHTML = suggestedCreators.map((c) => {
+      const isFollowing = following.includes(c.id);
+      
+      return `<div class="creator-list-row">
+        <a href="/profile/${encodeURIComponent(c.id)}" class="creator-list-avatar-link">
+          <img src="${c.avatar}" alt="${c.name}" class="creator-list-avatar" />
+        </a>
+        <a href="/profile/${encodeURIComponent(c.id)}" class="creator-list-name">${c.name}</a>
+        <button class="creator-list-follow-btn btn-follow ${isFollowing ? 'following' : ''}" data-creator="${c.id}">
+          ${isFollowing ? '✓ Following' : 'Follow'}
+        </button>
+      </div>`;
+    }).join('');
+
+    // Bind follow buttons (UI only for now)
+    root.querySelectorAll('.btn-follow').forEach(b => b.addEventListener('click', (e) => {
+      e.preventDefault();
+      // UI-only: toggle button state without backend call
+      const btn = e.currentTarget;
+      const isFollowing = btn.classList.contains('following');
+      
+      if (isFollowing) {
+        btn.classList.remove('following');
+        btn.textContent = 'Follow';
+      } else {
+        btn.classList.add('following');
+        btn.textContent = '✓ Following';
+      }
+    }));
+  }
+
+  function renderFollowing() {
+    // Note: renderFollowing() is now obsolete - sidebar no longer exists
+    return;
+    const root = document.getElementById('followingList');
+    if (!root) return;
+    const following = getFollowing();
+    if (!following.length) {
+      console.warn('No following to render');
+      root.textContent = 'You are not following anyone yet.';
+      return;
+    }
+    root.innerHTML = following.map(id => {
+      const c = resolveCreator(id);
+      return `<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;justify-content:space-between;width:100%">
+        <div style="display:flex;gap:8px;align-items:center;min-width:0;flex:1">
+          <a href="profile.html?user=${encodeURIComponent(c.id)}" style="display:block;flex:0 0 44px;text-decoration:none"><img src="${c.avatar}" style="width:44px;height:44px;border-radius:8px;object-fit:cover" /></a>
+          <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="profile.html?user=${encodeURIComponent(c.id)}" style="color:inherit;text-decoration:none;cursor:pointer">${c.name}</a></div>
+        </div>
+        <button class="btn btn-secondary" data-unfollow-user="${c.id}" style="padding:4px 10px;font-size:12px;flex-shrink:0;white-space:nowrap">Unfollow</button>
+      </div>`;
+    }).join('');
+
+    // Bind unfollow buttons
+    root.querySelectorAll('[data-unfollow-user]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const userId = btn.dataset.unfollowUser;
+        toggleFollow(userId);
+        // Update followers map
+        updateFollowersMap(userId, false);
+      });
+    });
+  }
+
+  // Modal
+  function openDesignModal(designId) {
+    const design = designs.find(d => d.id === designId);
+    const c = resolveCreator(design.creator);
+    const modal = document.getElementById('designModal');
+    const content = document.getElementById('modalContent');
+    content.innerHTML = `
+      <div style="flex:1;min-width:260px">
+        <img src="${design.img}" alt="${design.title}" style="width:100%;border-radius:12px;object-fit:cover;max-height:600px" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjYwIiBoZWlnaHQ9IjYwMCIgdmlld0JveD0iMCAwIDI2MCA2MDAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2RkZCIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxyZWN0IHg9IjIwIiB5PSIyMCIgd2lkdGg9IjIyMCIgaGVpZ2h0PSI1NjAiIHJ4PSIyNCIgcnk9IjI0Ij48L3JlY3Q+PGNpcmNsZSBjeD0iMTMwIiBjeT0iMzAwIiBy0iNDAiPjwvY2lyY2xlPjwvc3ZnPg=='" />
+      </div>
+      <div style="flex:1;min-width:220px">
+        <h3 style="margin-top:0">${design.title}</h3>
+        <p style="color:#666">by <a href="profile.html?user=${encodeURIComponent(c.id)}" style="color:inherit;text-decoration:none;cursor:pointer">${c.name}</a></p>
+        <p style="margin-top:10px">A quick preview of the design. In a full implementation this would include metadata, tags, comments and a purchase preview.</p>
+        <div style="margin-top:20px;display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn btn-primary" id="modalAddToCart">Add to Cart</button>
+          <button class="btn" id="modalOrder">Order this design</button>
+          <button class="btn" id="modalFollow">${getFollowing().includes(c.id) ? 'Following' : 'Follow'}</button>
+        </div>
+      </div>`;
+    modal.style.display = 'block';
+
+    document.getElementById('modalAddToCart').addEventListener('click', () => {
+      showSizeSelector(design.id, design.title, (size) => {
+        addDesignToCart(design.id, size, design.title);
+      });
+    });
+
+    document.getElementById('modalOrder').addEventListener('click', () => {
+      localStorage.setItem('mby_selected_design', design.id);
+      localStorage.setItem('mby_selected_size', 'M'); // Default size
+      window.location.href = 'shop.html';
+    });
+
+    document.getElementById('modalFollow').addEventListener('click', () => {
+      const wasFollowing = getFollowing().includes(c.id);
+      toggleFollow(c.id);
+      // Update followers map to keep follower counts consistent
+      updateFollowersMap(c.id, !wasFollowing);
+      document.getElementById('modalFollow').textContent = getFollowing().includes(c.id) ? 'Following' : 'Follow';
+    });
+  }
+
+  // Open product detail modal for marketplace purchase
+  function openProductModal(designId) {
+    const design = designs.find(d => d.id === designId);
+    if (!design) return;
+    
+    const creator = resolveCreator(design.creator);
+    const modal = document.getElementById('productModal');
+    const content = document.getElementById('productModalContent');
+    
+    // Render product detail modal with size, quantity, and add to cart
+    content.innerHTML = `
+      <div class="product-modal-image">
+        <img src="${design.image || design.img}" alt="${design.title || 'Design'}" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAwIiBoZWlnaHQ9IjQwMCIgdmlld0JveD0iMCAwIDQwMCA0MDAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzMzMyIgc3Ryb2tlLXdpZHRoPSIyIj48cmVjdCB4PSI1MCIgeT0iNTAiIHdpZHRoPSIzMDAiIGhlaWdodD0iMzAwIiBjeD0iMjAwIiBjeT0iMjAwIi8+PGNpcmNsZSBjeD0iMjAwIiBjeT0iMjAwIiByPSI2MCIvPjwvc3ZnPg=='" />
+      </div>
+      <div class="product-modal-details">
+        <h2 class="product-title">${design.title || design.name}</h2>
+        <p class="product-creator">By <a href="/profile/${encodeURIComponent(creator.id)}" class="creator-profile-link">${creator.name}</a></p>
+        
+        <div class="product-price">
+          <span class="price-label">Price</span>
+          <span class="price-value">₹2,499</span>
+        </div>
+
+        <div class="product-options">
+          <div class="size-selector">
+            <label class="option-label">Size</label>
+            <div class="size-options">
+              <button class="size-btn" data-size="S">S</button>
+              <button class="size-btn" data-size="M">M</button>
+              <button class="size-btn active" data-size="L">L</button>
+              <button class="size-btn" data-size="XL">XL</button>
+              <button class="size-btn" data-size="XXL">XXL</button>
+            </div>
+          </div>
+
+          <div class="quantity-selector">
+            <label class="option-label">Quantity</label>
+            <div class="quantity-controls">
+              <button class="qty-btn qty-minus" id="qtyMinus">−</button>
+              <input type="number" id="qtyInput" class="qty-input" value="1" min="1" max="99">
+              <button class="qty-btn qty-plus" id="qtyPlus">+</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="product-actions">
+          <button id="addToCartBtn" class="btn btn-primary btn-wide">Add to Cart</button>
+          <button id="buyNowBtn" class="btn btn-secondary btn-wide">Buy Now</button>
+        </div>
+
+        <div class="product-info">
+          <p class="info-text">Free shipping on orders over ₹5,000. Estimated delivery: 5-7 business days.</p>
+        </div>
+      </div>
+    `;
+    
+    // State for current selection
+    let selectedSize = 'L';
+    let selectedQuantity = 1;
+
+    // Size button handlers
+    content.querySelectorAll('.size-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        content.querySelectorAll('.size-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        selectedSize = btn.dataset.size;
+      });
+    });
+
+    // Quantity handlers
+    content.querySelector('#qtyMinus').addEventListener('click', () => {
+      if (selectedQuantity > 1) {
+        selectedQuantity--;
+        document.getElementById('qtyInput').value = selectedQuantity;
+      }
+    });
+
+    content.querySelector('#qtyPlus').addEventListener('click', () => {
+      if (selectedQuantity < 99) {
+        selectedQuantity++;
+        document.getElementById('qtyInput').value = selectedQuantity;
+      }
+    });
+
+    document.getElementById('qtyInput').addEventListener('change', (e) => {
+      const val = parseInt(e.target.value) || 1;
+      selectedQuantity = Math.max(1, Math.min(99, val));
+      document.getElementById('qtyInput').value = selectedQuantity;
+    });
+
+    // Add to Cart handler
+    content.querySelector('#addToCartBtn').addEventListener('click', () => {
+      const cart = getCart();
+      const existing = cart.find(item => item.designId === designId && item.size === selectedSize);
+      
+      if (existing) {
+        existing.quantity += selectedQuantity;
+      } else {
+        cart.push({
+          designId,
+          size: selectedSize,
+          quantity: selectedQuantity,
+          name: design.title || design.name,
+          creator: creator.name,
+          price: 2499
+        });
+      }
+      
+      saveCart(cart);
+      alert(`Added ${selectedQuantity}x ${design.title} (${selectedSize}) to cart!`);
+      modal.style.display = 'none';
+    });
+
+    // Buy Now handler
+    content.querySelector('#buyNowBtn').addEventListener('click', () => {
+      const cart = getCart();
+      cart.push({
+        designId,
+        size: selectedSize,
+        quantity: selectedQuantity,
+        name: design.title || design.name,
+        creator: creator.name,
+        price: 2499
+      });
+      saveCart(cart);
+      localStorage.setItem('mby_selected_design', designId);
+      localStorage.setItem('mby_selected_size', selectedSize);
+      localStorage.setItem('mby_selected_quantity', selectedQuantity);
+      window.location.href = 'shop.html';
+    });
+
+    modal.style.display = 'flex';
+  }
+
+  document.getElementById('closeProductModal').addEventListener('click', () => {
+    document.getElementById('productModal').style.display = 'none';
+  });
+
+  // Close modal when clicking backdrop
+  document.getElementById('productModal').addEventListener('click', (e) => {
+    if (e.target.id === 'productModal') {
+      document.getElementById('productModal').style.display = 'none';
+    }
+  });
+
+  // Setup hero featured design
+  function setupHeroFeatured() {
+    const allDesigns = JSON.parse(localStorage.getItem('mby_designs') || '{}');
+    let featuredDesign = null;
+    let featuredCreator = null;
+
+    // Get all public designs from all creators
+    for (const userId in allDesigns) {
+      const userDesigns = allDesigns[userId].filter(d => d.visibility === 'public');
+      if (userDesigns.length > 0) {
+        // Pick a random public design
+        featuredDesign = userDesigns[Math.floor(Math.random() * userDesigns.length)];
+        featuredCreator = resolveCreator(userId);
+        break;
+      }
+    }
+
+    // If no public designs found, use a mock featured design
+    if (!featuredDesign && designs.length > 0) {
+      featuredDesign = designs[Math.floor(Math.random() * designs.length)];
+      featuredCreator = resolveCreator(featuredDesign.creator);
+    }
+
+    // Set hero image and credit
+    const heroImage = document.getElementById('heroFeaturedImage');
+    const heroCreatorName = document.getElementById('heroCreatorName');
+
+    if (featuredDesign && heroImage) {
+      heroImage.src = featuredDesign.image || featuredDesign.img || '';
+      heroImage.alt = featuredDesign.title || 'Featured Design';
+    }
+
+    if (featuredCreator && heroCreatorName) {
+      heroCreatorName.textContent = featuredCreator.name || 'Unknown Creator';
+    }
+  }
+
+  // Check if current user has created a profile (has designs or profile data)
+  function userHasProfile() {
+    const allDesigns = JSON.parse(localStorage.getItem('mby_designs') || '{}');
+    const userDesigns = allDesigns[currentUserFull.id];
+    return userDesigns && userDesigns.length > 0;
+  }
+
+  // Update CTA section based on profile existence
+  function updateCTASection() {
+    const ctaTitle = document.querySelector('.cta-title');
+    const ctaText = document.querySelector('.cta-text');
+    const ctaLink = document.querySelector('.cta-link');
+
+    if (!ctaTitle || !ctaText || !ctaLink) return;
+
+    const hasProfile = userHasProfile();
+
+    if (hasProfile) {
+      ctaTitle.textContent = 'Your Profile';
+      ctaText.textContent = 'View and manage all your created designs, connect with followers, and grow your creative presence.';
+      ctaLink.textContent = 'Go to My Profile';
+      ctaLink.href = '/profile/me';
+    } else {
+      ctaTitle.textContent = 'Ready to Create?';
+      ctaText.textContent = 'Start your creative journey with MadebyU. Design, publish, and share your unique creations with our community.';
+      ctaLink.textContent = 'Create Your Profile';
+      ctaLink.href = '/profile/me';
+    }
+  }
+
+  // Initial render
+  setupHeroFeatured();
+  updateCTASection();
+  renderCreatorAvatars();
+  renderTrending();
+  renderTrendingDesigns();
+  renderFeed();
+  renderSuggested();
+  renderFollowing();
+
+  // LOGOUT: remove auth key and redirect to login
+  // Frontend-only: this clears the localStorage auth key and any session-selected design
+  // After removing `mby_user` the page-guard at the top of this file will prevent access
+  const logoutBtn = document.getElementById('logoutBtn');
+  if (logoutBtn) {
+    logoutBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      // Optional confirmation to avoid accidental logout
+      const ok = confirm('Are you sure you want to log out of MadebyU?');
+      if (!ok) return;
+
+      // Remove authentication and session keys
+      localStorage.removeItem('mby_user');
+      // Clear any transient selection related to ordering
+      localStorage.removeItem('mby_selected_design');
+
+      // Hide any modals and state to ensure a clean UX
+      const modal = document.getElementById('designModal');
+      if (modal) modal.style.display = 'none';
+
+      // Redirect to login page. Community page is protected and will redirect
+      // automatically if user navigates here without `mby_user`.
+      window.location.href = 'login.html';
+    });
+  }
+
+  // Explanation for backend integration (comment only):
+  // - Replace the mock arrays with fetched data from API endpoints:
+  //   GET /api/creators, GET /api/designs, GET /api/posts
+  // - Use authentication tokens (HTTP-only cookies or Authorization header)
+  // - For follow actions: POST /api/follow { creatorId } and DELETE /api/follow/{id}
+  // - For likes/orders: POST /api/orders with design id and user info
+  // - Persist state server-side and rehydrate UI from API responses
+
+})();

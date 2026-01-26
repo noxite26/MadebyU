@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Creator Profile — MadebyU</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="icon" type="image/png" sizes="32x32" href="MadebyUlogo.png" />
+</head>
+
+<body>
+
+  <header class="site-header">
+    <a href="index.html" class="logo-link">
+      <div class="logo">
+        <img src="Textlogo.png" alt="MadebyU" class="logo-img">
+      </div>
+    </a>
+
+    <nav class="main-nav" id="main-nav">
+      <!-- Nav links populated by JS -->
+    </nav>
+  </header>
+
+  <main>
+    <!-- Creator Profile Header -->
+    <section class="creator-profile-header">
+      <div class="creator-header-background">
+        <div class="creator-header-gradient"></div>
+      </div>
+
+      <div class="creator-header-content">
+        <div class="creator-header-info">
+          <div class="creator-profile-avatar">
+            <img id="creatorAvatar" src="" alt="Creator Avatar" class="creator-avatar-img">
+          </div>
+
+          <div class="creator-header-details">
+            <h1 id="creatorName" class="creator-name">Creator Name</h1>
+            <p id="creatorBio" class="creator-bio">Creator bio goes here</p>
+
+            <div class="creator-stats">
+              <div class="creator-stat">
+                <span class="stat-number" id="followerCount">0</span>
+                <span class="stat-label">Followers</span>
+              </div>
+              <div class="creator-stat">
+                <span class="stat-number" id="designCount">0</span>
+                <span class="stat-label">Designs</span>
+              </div>
+              <div class="creator-stat">
+                <span class="stat-number" id="saleCount">0</span>
+                <span class="stat-label">Sales</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="creator-header-actions">
+          <button id="followBtn" class="btn btn-primary follow-btn">
+            <span class="follow-btn-text">Follow Creator</span>
+          </button>
+          <a href="community.html" class="btn btn-secondary">Back to Community</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Creator Designs Section -->
+    <section class="creator-designs-section">
+      <div class="creator-designs-container">
+        <div class="designs-header">
+          <h2 class="section-title">Featured Designs</h2>
+          <p class="section-subtitle" id="designsSubtitle">Explore all designs from this creator</p>
+        </div>
+
+        <div id="creatorDesignGrid" class="creator-design-grid">
+          <!-- Design cards populated by JS -->
+        </div>
+
+        <div id="noDesignsState" class="empty-state" style="display:none;padding:60px 20px;text-align:center">
+          <h3>No designs yet</h3>
+          <p>This creator hasn't published any designs yet. Check back soon!</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- About Creator Section -->
+    <section class="creator-about-section">
+      <div class="creator-about-container">
+        <div class="about-content">
+          <h3>About This Creator</h3>
+          <p id="creatorAboutText" class="about-text">
+            Join this creator's community and discover their unique designs and creative vision.
+          </p>
+          <div class="about-actions">
+            <button id="followBtnAbout" class="btn btn-primary">Follow to see updates</button>
+            <a href="community.html" class="btn btn-secondary">Explore More Creators</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>© <span id="year"></span> MadebyU. All rights reserved.</p>
+  </footer>
+
+  <!-- Size Selector Modal -->
+  <div id="sizeModal" class="modal" style="display:none">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content size-selector-modal">
+      <button class="modal-close" id="closeSizeModal">&times;</button>
+      <h3>Select Size</h3>
+      <div class="size-options">
+        <button class="size-option-btn" data-size="XS">XS</button>
+        <button class="size-option-btn" data-size="S">S</button>
+        <button class="size-option-btn" data-size="M">M</button>
+        <button class="size-option-btn" data-size="L">L</button>
+        <button class="size-option-btn" data-size="XL">XL</button>
+        <button class="size-option-btn" data-size="XXL">XXL</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.getElementById('year').textContent = new Date().getFullYear();
+  </script>
+
+  <script src="nav.js"></script>
+  <script src="creator-profile.js"></script>
+
+</body>
+
+</html>

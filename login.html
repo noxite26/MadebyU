@@ -112,13 +112,16 @@
     //  - mby_users : array of { name, email, password }
     //  - mby_user  : current logged-in user object
 
-    const nameInput = document.getElementById('name');
-    const nameLabel = document.getElementById('nameLabel');
-    const emailInput = document.getElementById('email');
-    const passwordInput = document.getElementById('password');
-    const authSubmit = document.getElementById('authSubmit');
-    const authError = document.getElementById('authError');
-    const toggleMode = document.getElementById('toggleMode');
+    // Safely initialize DOM elements
+    let nameInput = null;
+    let nameLabel = null;
+    let emailInput = null;
+    let passwordInput = null;
+    let authSubmit = null;
+    let authError = null;
+    let toggleMode = null;
+    let loginForm = null;
+    let mode = 'login';
 
     // Simple email validation
     function isValidEmail(email) {
@@ -148,107 +151,136 @@
       }
     }
 
-    // Auth mode: 'login' or 'signup'
-    let mode = 'login';
-
-    // Redirect if already logged in
-    if (localStorage.getItem('mby_user')) {
-      window.location.href = 'community.html';
-    }
-
-    // Toggle between Login and Signup modes
-    toggleMode.addEventListener('click', (e) => {
-      e.preventDefault();
-      clearError();
-      if (mode === 'login') {
-        mode = 'signup';
-        nameInput.style.display = '';
-        nameLabel.style.display = '';
-        authSubmit.textContent = 'Create account';
-        toggleMode.textContent = 'Already have an account? Log in';
-        document.querySelector('.auth-title').textContent = 'Create account';
-        document.querySelector('.auth-subtitle').textContent = 'Sign up to join the MadebyU community.';
-      } else {
-        mode = 'login';
-        nameInput.style.display = 'none';
-        nameLabel.style.display = 'none';
-        authSubmit.textContent = 'Login';
-        toggleMode.textContent = 'Create an account';
-        document.querySelector('.auth-title').textContent = 'Welcome back';
-        document.querySelector('.auth-subtitle').textContent = 'Log in to continue designing your tees.';
-      }
-    });
-
     function showError(msg) {
-      authError.style.display = 'block';
-      authError.textContent = msg;
+      if (authError) {
+        authError.style.display = 'block';
+        authError.textContent = msg;
+      }
     }
 
     function clearError() {
-      authError.style.display = 'none';
-      authError.textContent = '';
+      if (authError) {
+        authError.style.display = 'none';
+        authError.textContent = '';
+      }
     }
 
-    // Handle form submission for both login and signup
-    document.getElementById('loginForm').addEventListener('submit', async function (e) {
-      e.preventDefault();
-      clearError();
-      authSubmit.disabled = true;
+    // Initialize all when DOM is ready
+    document.addEventListener('DOMContentLoaded', function () {
+      // Initialize DOM elements safely
+      nameInput = document.getElementById('name');
+      nameLabel = document.getElementById('nameLabel');
+      emailInput = document.getElementById('email');
+      passwordInput = document.getElementById('password');
+      authSubmit = document.getElementById('authSubmit');
+      authError = document.getElementById('authError');
+      toggleMode = document.getElementById('toggleMode');
+      loginForm = document.getElementById('loginForm');
 
-      const email = emailInput.value.trim();
-      const password = passwordInput.value;
-      const name = nameInput.value.trim();
-
-      // Basic validation
-      if (!email || !isValidEmail(email)) {
-        showError('Please enter a valid email address.');
-        authSubmit.disabled = false;
-        return;
-      }
-      if (!password || password.length < 6) {
-        showError('Password must be at least 6 characters.');
-        authSubmit.disabled = false;
+      // Guard: ensure all required elements exist before proceeding
+      if (!emailInput || !passwordInput || !authSubmit || !authError) {
+        console.error('Auth: Missing required DOM elements');
         return;
       }
 
-      const existing = findUserByEmail(email);
-
-      if (mode === 'signup') {
-        // Signup flow
-        if (existing) {
-          showError('An account with this email already exists. Please log in.');
-          authSubmit.disabled = false;
-          return;
-        }
-
-        // Name fallback: derive from email if not provided
-        const displayName = name || email.split('@')[0];
-        const newUser = { name: displayName, email, password };
-        const users = loadUsers();
-        users.push(newUser);
-        saveUsers(users);
-
-        // Set current user and redirect
-        setCurrentUser({ name: displayName, email });
-        window.location.href = localStorage.getItem('temp_design_state') ? 'design.html' : 'community.html';
+      // Redirect if already logged in
+      if (localStorage.getItem('mby_user')) {
+        window.location.href = 'community.html';
         return;
       }
 
-      // Login flow
-      if (!existing) {
-        showError('No account found with that email. Please sign up.');
-        authSubmit.disabled = false;
-        return;
-      }
-      if (existing.password !== password) {
-        showError('Incorrect password. Please try again.');
-        authSubmit.disabled = false;
-        return;
+      // Toggle between Login and Signup modes
+      if (toggleMode) {
+        toggleMode.addEventListener('click', (e) => {
+          e.preventDefault();
+          clearError();
+          if (mode === 'login') {
+            mode = 'signup';
+            if (nameInput) nameInput.style.display = '';
+            if (nameLabel) nameLabel.style.display = '';
+            if (authSubmit) authSubmit.textContent = 'Create account';
+            if (toggleMode) toggleMode.textContent = 'Already have an account? Log in';
+            const titleEl = document.querySelector('.auth-title');
+            if (titleEl) titleEl.textContent = 'Create account';
+            const subtitleEl = document.querySelector('.auth-subtitle');
+            if (subtitleEl) subtitleEl.textContent = 'Sign up to join the MadebyU community.';
+          } else {
+            mode = 'login';
+            if (nameInput) nameInput.style.display = 'none';
+            if (nameLabel) nameLabel.style.display = 'none';
+            if (authSubmit) authSubmit.textContent = 'Login';
+            if (toggleMode) toggleMode.textContent = 'Create an account';
+            const titleEl = document.querySelector('.auth-title');
+            if (titleEl) titleEl.textContent = 'Welcome back';
+            const subtitleEl = document.querySelector('.auth-subtitle');
+            if (subtitleEl) subtitleEl.textContent = 'Log in to continue designing your tees.';
+          }
+        });
       }
 
-      // Successful login
-      setCurrentUser({ name: existing.name, email: existing.email });
-      window.location.href = localStorage.getItem('temp_design_state') ? 'design.html' : 'community.html';
+      // Handle form submission for both login and signup
+      if (loginForm) {
+        loginForm.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          clearError();
+          if (authSubmit) authSubmit.disabled = true;
+
+          const email = emailInput.value.trim();
+          const password = passwordInput.value;
+          const name = nameInput ? nameInput.value.trim() : '';
+
+          // Basic validation
+          if (!email || !isValidEmail(email)) {
+            showError('Please enter a valid email address.');
+            if (authSubmit) authSubmit.disabled = false;
+            return;
+          }
+          if (!password || password.length < 6) {
+            showError('Password must be at least 6 characters.');
+            if (authSubmit) authSubmit.disabled = false;
+            return;
+          }
+
+          const existing = findUserByEmail(email);
+
+          if (mode === 'signup') {
+            // Signup flow
+            if (existing) {
+              showError('An account with this email already exists. Please log in.');
+              if (authSubmit) authSubmit.disabled = false;
+              return;
+            }
+
+            // Name fallback: derive from email if not provided
+            const displayName = name || email.split('@')[0];
+            const newUser = { name: displayName, email, password };
+            const users = loadUsers();
+            users.push(newUser);
+            saveUsers(users);
+
+            // Set current user and redirect
+            setCurrentUser({ name: displayName, email });
+            window.location.href = localStorage.getItem('temp_design_state') ? 'design.html' : 'community.html';
+            return;
+          }
+
+          // Login flow
+          if (!existing) {
+            showError('No account found with that email. Please sign up.');
+            if (authSubmit) authSubmit.disabled = false;
+            return;
+          }
+          if (existing.password !== password) {
+            showError('Incorrect password. Please try again.');
+            if (authSubmit) authSubmit.disabled = false;
+            return;
+          }
+
+          // Successful login
+          setCurrentUser({ name: existing.name, email: existing.email });
+          window.location.href = localStorage.getItem('temp_design_state') ? 'design.html' : 'community.html';
+        });
+      }
     });
 
   </script>

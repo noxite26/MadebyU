@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>My Designs — MadebyU</title>
+  <title>My Profile — MadebyU</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 
@@ -17,71 +17,163 @@
     </nav>
   </header>
 
-<<<<<<< HEAD
-  <main class="profile-main">
-
-    <!-- Profile Header Section -->
-    <section class="profile-header-section">
-      <div class="profile-header-wrapper">
-        <div class="profile-header">
-          <div class="profile-header-left">
-            <img id="profileAvatar" src="" alt="" class="profile-avatar">
-            <div class="profile-info">
-              <h1 id="profileUsername" class="profile-username">My Designs</h1>
-            </div>
-          </div>
-          <div class="profile-actions">
-            <a href="orders.html" class="btn btn-secondary">Orders</a>
-            <button id="logoutBtn" class="btn btn-secondary">Logout</button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Design Grid Section -->
-    <section class="design-showcase">
-      <div class="design-showcase-header">
-        <h2 class="section-title">Your Design Collection</h2>
-        <p class="section-subtitle">Manage your created and saved designs</p>
-      </div>
-=======
   <main style="max-width:1400px;margin:0 auto;padding:20px">
 
     <!-- Profile Header -->
     <div class="profile-header">
       <div class="profile-header-left">
         <img id="profileAvatar" src="" alt="" class="profile-avatar">
-        <h1 id="profileUsername" class="profile-username">My Designs</h1>
+        <div class="profile-header-text">
+          <h1 id="profileUsername" class="profile-username">My Profile</h1>
+          <p id="profileEmail" class="profile-email"></p>
+        </div>
       </div>
       <div class="profile-actions">
-        <a href="orders.html" class="btn btn-secondary">Orders</a>
         <button id="logoutBtn" class="btn btn-secondary">Logout</button>
       </div>
     </div>
 
-    <!-- Design Showcase -->
-    <section class="design-showcase">
-      <h2 class="section-title">Your Design Collection</h2>
-      <p class="section-subtitle">Manage your created and saved designs</p>
->>>>>>> caee698ba121b91f64658fe46a913f30dbb17b75
+    <!-- Profile Tabs Navigation -->
+    <div class="profile-tabs-container">
+      <div class="profile-tabs">
+        <button class="profile-tab-btn active" data-tab="designs">
+          <span class="tab-icon">🎨</span>
+          <span class="tab-label">My Designs</span>
+        </button>
+        <button class="profile-tab-btn" data-tab="orders">
+          <span class="tab-icon">📦</span>
+          <span class="tab-label">My Orders</span>
+        </button>
+        <button class="profile-tab-btn" data-tab="saved">
+          <span class="tab-icon">❤️</span>
+          <span class="tab-label">Saved Designs</span>
+        </button>
+        <button class="profile-tab-btn" data-tab="settings">
+          <span class="tab-icon">⚙️</span>
+          <span class="tab-label">Account Settings</span>
+        </button>
+      </div>
+    </div>
 
-      <div id="designShowcaseGrid" class="design-showcase-grid">
-        <!-- Designs will be populated by JS -->
+    <!-- Tab Content Container -->
+    <div class="profile-tabs-content">
+
+      <!-- My Designs Tab -->
+      <div id="tab-designs" class="profile-tab-content active">
+        <section class="design-showcase">
+          <div class="tab-header">
+            <div>
+              <h2 class="section-title">Your Design Collection</h2>
+              <p class="section-subtitle">Manage your created and saved designs</p>
+            </div>
+            <a href="design.html" class="btn btn-primary">+ Create New Design</a>
+          </div>
+          
+          <div id="designShowcaseGrid" class="design-showcase-grid">
+            <!-- Designs will be populated by JS -->
+          </div>
+
+          <div id="emptyStateDesigns" class="empty-state" style="display:none">
+            <h3>No designs yet</h3>
+            <p>Start creating your first design or save designs from the community!</p>
+            <div style="display:flex;gap:12px;justify-content:center;margin-top:20px;flex-wrap:wrap">
+              <a href="design.html" class="btn btn-primary">Create Design</a>
+              <a href="community.html" class="btn btn-secondary">Browse Community</a>
+            </div>
+          </div>
+        </section>
       </div>
 
-      <div id="emptyState" class="empty-state" style="display:none">
-        <h3>No designs yet</h3>
-        <p>Start creating your first design or save designs from the community!</p>
-<<<<<<< HEAD
-        <div class="empty-state-actions">
-=======
-        <div style="display:flex;gap:12px;justify-content:center;margin-top:20px">
->>>>>>> caee698ba121b91f64658fe46a913f30dbb17b75
-          <a href="design.html" class="btn btn-primary">Create Design</a>
-          <a href="community.html" class="btn btn-secondary">Browse Community</a>
-        </div>
+      <!-- My Orders Tab -->
+      <div id="tab-orders" class="profile-tab-content">
+        <section class="orders-section">
+          <div class="tab-header">
+            <div>
+              <h2 class="section-title">Your Orders</h2>
+              <p class="section-subtitle">View your order history and status</p>
+            </div>
+          </div>
+          <div id="ordersGrid" class="orders-grid">
+            <!-- Orders will be populated by JS -->
+          </div>
+          <div id="emptyStateOrders" class="empty-state" style="display:none">
+            <h3>No orders yet</h3>
+            <p>You haven't placed any orders yet. Browse the community and add designs to your cart!</p>
+            <a href="community.html" class="btn btn-primary" style="margin-top:16px">Browse Designs</a>
+          </div>
+        </section>
       </div>
-    </section>
+
+      <!-- Saved Designs Tab -->
+      <div id="tab-saved" class="profile-tab-content">
+        <section class="saved-designs-section">
+          <div class="tab-header">
+            <div>
+              <h2 class="section-title">Your Saved Designs</h2>
+              <p class="section-subtitle">Designs you've saved from the community</p>
+            </div>
+          </div>
+          <div id="savedDesignsGrid" class="design-showcase-grid">
+            <!-- Saved designs will be populated by JS -->
+          </div>
+          <div id="emptyStateSaved" class="empty-state" style="display:none">
+            <h3>No saved designs</h3>
+            <p>Browse the community and save designs to come back to them later!</p>
+            <a href="community.html" class="btn btn-primary" style="margin-top:16px">Explore Community</a>
+          </div>
+        </section>
+      </div>
+
+      <!-- Account Settings Tab -->
+      <div id="tab-settings" class="profile-tab-content">
+        <section class="account-settings-section">
+          <div class="settings-container">
+            <h2 class="section-title">Account Settings</h2>
+            
+            <!-- Profile Information -->
+            <div class="settings-group">
+              <h3 class="settings-group-title">Profile Information</h3>
+              <div class="settings-field">
+                <label>Email Address</label>
+                <input type="email" id="settingsEmail" readonly class="settings-input" />
+                <span class="settings-hint">Your email cannot be changed</span>
+              </div>
+              <div class="settings-field">
+                <label>Display Name</label>
+                <input type="text" id="settingsName" class="settings-input" />
+              </div>
+              <button id="updateProfileBtn" class="btn btn-primary" style="margin-top:12px">Update Profile</button>
+            </div>
+
+            <!-- Preferences -->
+            <div class="settings-group">
+              <h3 class="settings-group-title">Preferences</h3>
+              <div class="settings-checkbox">
+                <input type="checkbox" id="emailNotifications" checked />
+                <label for="emailNotifications">Receive email notifications about my designs</label>
+              </div>
+              <div class="settings-checkbox">
+                <input type="checkbox" id="orderUpdates" checked />
+                <label for="orderUpdates">Receive order updates</label>
+              </div>
+              <div class="settings-checkbox">
+                <input type="checkbox" id="marketingEmails" />
+                <label for="marketingEmails">Receive marketing emails and promotions</label>
+              </div>
+              <button id="savePreferencesBtn" class="btn btn-primary" style="margin-top:12px">Save Preferences</button>
+            </div>
+
+            <!-- Danger Zone -->
+            <div class="settings-group danger-zone">
+              <h3 class="settings-group-title">Danger Zone</h3>
+              <p>These actions cannot be undone. Please proceed with caution.</p>
+              <button id="deleteAccountBtn" class="btn btn-danger" style="background:#ff4444;color:white;border-color:#ff4444;margin-top:12px">Delete My Account</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+    </div>
 
   </main>
 
@@ -102,6 +194,7 @@
 
   <script src="nav.js"></script>
   <script src="profile.js"></script>
+  <script src="routing-test-matrix.js"></script>
 </body>
 
 </html>

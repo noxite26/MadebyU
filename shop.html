@@ -46,19 +46,32 @@
       <div class="checkout-container">
 
         <!-- Order Summary -->
-        <div class="order-summary-section">
+        <div class="checkout-summary-panel">
           <h2>Order Summary</h2>
           <div id="order-items" class="order-items">
             <!-- Cart items will be rendered here -->
           </div>
-          <div class="order-total">
-            <strong>Total:</strong>
-            <strong id="order-total-amount">₹0</strong>
+
+          <!-- Pricing Breakdown -->
+          <div class="pricing-breakdown">
+            <div class="breakdown-row">
+              <span class="breakdown-label">Subtotal</span>
+              <span class="breakdown-value" id="subtotal-amount">₹0</span>
+            </div>
+            <div class="breakdown-row">
+              <span class="breakdown-label">Shipping</span>
+              <span class="breakdown-value" id="shipping-amount">₹0</span>
+            </div>
+            <div class="breakdown-divider"></div>
+            <div class="breakdown-row breakdown-total">
+              <span class="breakdown-label">Total</span>
+              <span class="breakdown-value" id="order-total-amount">₹0</span>
+            </div>
           </div>
         </div>
 
         <!-- User Details Form -->
-        <div class="checkout-form-section">
+        <div class="checkout-form-panel">
           <h2>Shipping & Payment Details</h2>
           <form id="checkout-form" class="checkout-form">
 
@@ -120,16 +133,20 @@
     <p>© <span id="year"></span> MadebyU. All rights reserved.</p>
   </footer>
 
+  <!-- Load scripts in correct order: utilities first, then page logic -->
+  <script src="pricing-utils.js"></script>
+  <script src="nav.js"></script>
+
   <script>
     document.getElementById('year').textContent = new Date().getFullYear();
 
     // Cart management functions
     function getCart() {
-      return JSON.parse(localStorage.getItem('mby_cart') || '[]');
+      return JSON.parse(localStorage.getItem('cart') || '[]');
     }
 
     function saveCart(cart) {
-      localStorage.setItem('mby_cart', JSON.stringify(cart));
+      localStorage.setItem('cart', JSON.stringify(cart));
     }
 
     function getCurrentUser() {
@@ -188,32 +205,59 @@
       }
 
       let total = 0;
-      container.innerHTML = cart.map(item => {
-        const designInfo = getDesignInfo(item.designId);
-        const displayName = item.name || designInfo.name;
+      const skippedItems = [];
+      
+      container.innerHTML = cart.map((item, index) => {
+        const displayName = item.title;  // Use item.title for display name
+        
+        // Skip items missing unitPrice or unitPrice is not a number
+        if (item.unitPrice === undefined) {
+          console.error('❌ SKIPPED in checkout: Item missing unitPrice field:', item);
+          skippedItems.push({ index, reason: 'missing unitPrice', item });
+          return '';
+        }
+        
+        if (typeof item.unitPrice !== 'number') {
+          console.error('❌ SKIPPED in checkout: unitPrice is not a number:', { item, unitPriceType: typeof item.unitPrice });
+          skippedItems.push({ index, reason: `unitPrice type is ${typeof item.unitPrice}`, item });
+          return '';
+        }
 
-        // Dynamic INR pricing based on size
-        const basePrice = 2499;
-        const sizePricing = { 'S': 0, 'M': 0, 'L': 0, 'XL': 100, 'XXL': 200 };
-        const price = basePrice + (sizePricing[item.size] || 0);
-
-        const itemTotal = price * item.quantity;
+        const unitPrice = item.unitPrice;
+        const size = item.size;  // Use item.size for size label
+        const quantity = item.quantity;
+        const itemTotal = unitPrice * quantity;  // Use item.unitPrice * item.quantity for totals
         total += itemTotal;
 
         return `
           <div class="order-item">
-            <img src="${designInfo.image}" alt="${displayName}" class="order-item-img" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iODAiIGhlaWdodD0iODAiIHZpZXdCb3g9IjAgMCA4MCA4MCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZGRkIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iOCIgeT0iOCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iOCIgcnk9IjgiPjwvcmVjdD48Y2lyY2xlIGN4PSI0MCIgY3k9IjQwIiByPSIxMiI+PC9jaXJjbGU+PC9zdmc+'">
+            <img src="${item.image || ''}" alt="${displayName}" class="order-item-img" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iODAiIGhlaWdodD0iODAiIHZpZXdCb3g9IjAgMCA4MCA4MCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZGRkIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iOCIgeT0iOCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iOCIgcnk9IjgiPjwvcmVjdD48Y2lyY2xlIGN4PSI0MCIgY3k9IjQwIiByPSIxMiI+PC9jaXJjbGU+PC9zdmc+'">
             <div class="order-item-details">
               <h4>${displayName}</h4>
-              <p class="order-item-meta">Size: ${item.size} • Quantity: ${item.quantity}</p>
-              <p class="order-item-meta">Source: ${designInfo.source}</p>
+              <p class="order-item-meta">Size: ${size} • Quantity: ${quantity}</p>
+              <p class="order-item-meta">Source: ${item.source || 'Community'}</p>
             </div>
-            <div class="order-item-price">₹${itemTotal.toLocaleString('en-IN')}</div>
+            <div class="order-item-price">${formatPrice(itemTotal)}</div>
           </div>
         `;
       }).join('');
 
-      document.getElementById('order-total-amount').textContent = `₹${total.toLocaleString('en-IN')}`;
+      console.log('✅ Order summary rendered:', {
+        itemCount: cart.length,
+        skippedItemsCount: skippedItems.length,
+        skippedItems: skippedItems.length > 0 ? skippedItems : 'none',
+        total,
+        totalFormatted: `₹${total.toLocaleString('en-IN')}`
+      });
+
+      // Update pricing breakdown
+      const subtotal = total;
+      const shipping = 0; // Mocked shipping (free)
+      const orderTotal = subtotal + shipping;
+
+      document.getElementById('subtotal-amount').textContent = formatPrice(subtotal);
+      document.getElementById('shipping-amount').textContent = formatPrice(shipping);
+      document.getElementById('order-total-amount').textContent = formatPrice(orderTotal);
     }
 
     function showModal(orderId) {
@@ -298,19 +342,23 @@
         id: orderId,
         userId: currentUser.email,
         items: cart.map(item => {
-          const basePrice = 2499;
-          const sizePricing = { 'S': 0, 'M': 0, 'L': 0, 'XL': 100, 'XXL': 200 };
-          const price = basePrice + (sizePricing[item.size] || 0);
+          // RULE: Use ONLY the stored unitPrice from cart - NEVER recalculate
+          const unitPrice = ensurePriceIsNumber(item.unitPrice);
+          if (unitPrice <= 0) {
+            console.error('Invalid unitPrice in order item:', item);
+            return null;
+          }
 
           return {
-            designId: item.designId,
+            id: item.id,
+            title: item.title || item.name,
+            image: item.image,
             size: item.size,
+            unitPrice: unitPrice,  // Use stored price, never recalculate
             quantity: item.quantity,
-            name: item.name || getDesignInfo(item.designId).name,
-            image: getDesignInfo(item.designId).image,
-            price: price // Dynamic INR price based on size
+            source: item.source || 'Community'
           };
-        }),
+        }).filter(item => item !== null),
         address: address,
         phone: phone,
         paymentMethod: paymentMethod,
@@ -340,8 +388,6 @@
     // Initialize on page load
     initCheckout();
   </script>
-
-  <script src="nav.js"></script>
 
 </body>
 
