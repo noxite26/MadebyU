@@ -107,11 +107,10 @@
 </script>
 
   <script>
-    // Frontend-only auth: supports Signup and Login with client-side storage
-    // Data keys:
-    //  - mby_users : array of { name, email, password }
-    //  - mby_user  : current logged-in user object
+    // API base — reads from window.API_BASE if set, otherwise defaults to port 5001
+    const API_BASE = window.API_BASE || 'http://localhost:5001';
 
+    // Frontend auth: Login and Signup backed by Express API
     // Safely initialize DOM elements
     let nameInput = null;
     let nameLabel = null;
@@ -241,44 +240,55 @@
             return;
           }
 
-          const existing = findUserByEmail(email);
+          try {
+            if (mode === 'signup') {
+              // 1. Send data to our new Express Backend
+              const response = await fetch(`${API_BASE}/api/auth/register`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ 
+                  username: name || email.split('@')[0], 
+                  email: email, 
+                  password: password 
+                })
+              });
+              
+              const data = await response.json();
 
-          if (mode === 'signup') {
-            // Signup flow
-            if (existing) {
-              showError('An account with this email already exists. Please log in.');
-              if (authSubmit) authSubmit.disabled = false;
-              return;
+              if (!response.ok) {
+                throw new Error(data.message || 'Registration failed');
+              }
+              
+              // 2. Save JWT Token and user info
+              localStorage.setItem('token', data.token);
+              setCurrentUser({ id: data.id, name: data.username, email: data.email });
+              
+            } else {
+              // Login Flow
+              const response = await fetch(`${API_BASE}/api/auth/login`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, password })
+              });
+              
+              const data = await response.json();
+
+              if (!response.ok) {
+                throw new Error(data.message || 'Invalid credentials');
+              }
+
+              // Save JWT Token and user info
+              localStorage.setItem('token', data.token);
+              setCurrentUser({ id: data.id, name: data.username, email: data.email });
             }
 
-            // Name fallback: derive from email if not provided
-            const displayName = name || email.split('@')[0];
-            const newUser = { name: displayName, email, password };
-            const users = loadUsers();
-            users.push(newUser);
-            saveUsers(users);
-
-            // Set current user and redirect
-            setCurrentUser({ name: displayName, email });
+            // Redirect to appropriate page
             window.location.href = localStorage.getItem('temp_design_state') ? 'design.html' : 'community.html';
-            return;
-          }
 
-          // Login flow
-          if (!existing) {
-            showError('No account found with that email. Please sign up.');
+          } catch (err) {
+            showError(err.message);
             if (authSubmit) authSubmit.disabled = false;
-            return;
           }
-          if (existing.password !== password) {
-            showError('Incorrect password. Please try again.');
-            if (authSubmit) authSubmit.disabled = false;
-            return;
-          }
-
-          // Successful login
-          setCurrentUser({ name: existing.name, email: existing.email });
-          window.location.href = localStorage.getItem('temp_design_state') ? 'design.html' : 'community.html';
         });
       }
     });

@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <title>MadebyU – Your Orders</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" sizes="32x32" href="MadebyUlogo.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+
+<body>
+
+  <header class="site-header">
+    <a href="index.html" class="logo-link">
+      <div class="logo">
+        <img src="Textlogo.png" alt="MadebyU" class="logo-img">
+      </div>
+    </a>
+    <nav class="main-nav" id="main-nav">
+      <!-- Nav links populated by JS -->
+    </nav>
+  </header>
+
+  <main>
+    <section class="page-header">
+      <h1>Your Orders</h1>
+      <p class="page-subtitle">View your order history.</p>
+    </section>
+
+    <section class="orders-section">
+      <div id="orders-list"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>© <span id="year"></span> MadebyU. All rights reserved.</p>
+  </footer>
+
+  <script>
+    document.getElementById('year').textContent = new Date().getFullYear();
+
+    const API = 'http://localhost:5001/api';
+
+    function getToken() {
+      return localStorage.getItem('token') || null;
+    }
+
+    // ── Render a list of orders ─────────────────────────────────────────────────
+    function renderOrders(orders) {
+      const container = document.getElementById('orders-list');
+
+      if (!orders || orders.length === 0) {
+        container.innerHTML = `
+          <div class="empty-orders" style="text-align:center;padding:60px 20px;">
+            <p style="font-size:48px;margin-bottom:16px;">📦</p>
+            <h2>No orders yet</h2>
+            <p style="color:#888;margin-bottom:24px;">Add items to your cart and checkout to place an order.</p>
+            <a href="community.html" style="background:#2c8e91;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:600;">Browse Designs</a>
+          </div>`;
+        return;
+      }
+
+      // Sort newest first
+      orders.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+      container.innerHTML = orders.map(order => {
+        const orderDate = new Date(order.created_at);
+        const formattedDate = orderDate.toLocaleDateString('en-IN', {
+          year: 'numeric', month: 'short', day: 'numeric'
+        });
+
+        const statusMap = {
+          pending:    { label: 'Pending',    cls: 'status-processing' },
+          processing: { label: 'Processing', cls: 'status-processing' },
+          completed:  { label: 'Delivered',  cls: 'status-delivered' },
+          cancelled:  { label: 'Cancelled',  cls: 'status-cancelled' },
+        };
+        const status = statusMap[order.order_status] || { label: 'Processing', cls: 'status-processing' };
+
+        const items = order.items || [];
+        const itemsHtml = items.map(item => `
+          <div class="order-item">
+            <img src="${item.image_url || ''}" alt="${item.title || 'Design'}" class="order-item-img"
+              onerror="this.style.display='none'">
+            <div class="order-item-details">
+              <h4 class="order-item-name">${item.title || 'Design'}</h4>
+              <p class="order-item-meta">Size: ${item.size || 'M'} • Qty: ${item.quantity}</p>
+              <p class="order-item-price">₹${parseFloat(item.unit_price).toLocaleString('en-IN')} × ${item.quantity} = ₹${(parseFloat(item.unit_price) * item.quantity).toLocaleString('en-IN')}</p>
+            </div>
+          </div>`).join('');
+
+        const total = order.total_price
+          ? parseFloat(order.total_price).toLocaleString('en-IN')
+          : items.reduce((s, i) => s + parseFloat(i.unit_price) * i.quantity, 0).toLocaleString('en-IN');
+
+        return `
+          <div class="order-card">
+            <div class="order-header">
+              <div class="order-id-date">
+                <h3>Order #${order.id}</h3>
+                <p class="order-date">Placed on ${formattedDate}</p>
+              </div>
+              <span class="order-status ${status.cls}">${status.label}</span>
+            </div>
+            <div class="order-items-list">${itemsHtml || '<p style="color:#888;padding:12px 0;">No items found</p>'}</div>
+            <div class="order-footer">
+              <div class="order-total-section">
+                <strong>Total:</strong>
+                <strong class="total-amount">₹${total}</strong>
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    // ── Load orders from MySQL API ────────────────────────────────────────────
+    async function loadOrders() {
+      const container = document.getElementById('orders-list');
+      container.innerHTML = '<p style="text-align:center;padding:40px;color:#888;">Loading orders…</p>';
+
+      const token = getToken();
+
+      if (!token) {
+        console.warn('[Orders] No auth token — cannot load from API');
+        // Fallback: show localStorage orders if any
+        const localOrders = JSON.parse(localStorage.getItem('mby_orders') || '[]');
+        renderOrders(localOrders);
+        return;
+      }
+
+      try {
+        const res = await fetch(`${API}/orders`, {
+          method: 'GET',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`,
+          },
+        });
+
+        console.log(`[Orders] GET /api/orders → HTTP ${res.status}`);
+
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          console.error('[Orders] Failed to load orders:', err);
+          container.innerHTML = `<p style="text-align:center;color:#b91c1c;padding:40px;">Failed to load orders: ${err.message || 'Server error'}</p>`;
+          return;
+        }
+
+        const orders = await res.json();
+        console.log(`[Orders] Loaded ${orders.length} order(s) from MySQL`);
+        renderOrders(orders);
+      } catch (err) {
+        console.error('[Orders] Network error:', err);
+        container.innerHTML = `<p style="text-align:center;color:#b91c1c;padding:40px;">Network error. Is the backend running on port 5001?</p>`;
+      }
+    }
+
+    loadOrders();
+  </script>
+
+  <script src="cartSync.js"></script>
+  <script src="nav.js"></script>
+
+</body>
+
+</html>
+</content>
+<parameter name="filePath">/Users/nathan/Desktop/MadebyU1.0/orders.html

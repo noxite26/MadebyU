@@ -1,0 +1,71 @@
+# MadebyU - Project Overview
+
+## 1. Project Summary
+MadebyU is a full-stack e-commerce and community marketplace platform. It allows users to discover, filter, and purchase custom designs (like T-shirts) while also following and interacting with creators in the community. 
+
+## 2. Technical Stack
+*   **Architecture**: Client-Server model with a separate frontend and backend.
+*   **Frontend**: 
+    *   Vanilla HTML5, CSS3, and JavaScript (ES6+).
+    *   Zero external frontend frameworks (no React, Vue, or Tailwind).
+    *   Custom CSS Grid and Flexbox for layouts.
+*   **Backend**: 
+    *   Node.js with Express.js framework.
+    *   RESTful API architecture.
+    *   Authentication using JSON Web Tokens (JWT) and bcrypt for password hashing.
+    *   Runs locally on port 5001 (configurable via .env).
+*   **Database**: 
+    *   MySQL (interacted with via `mysql2` package).
+    *   Database schema defined in `database/schema.sql`.
+
+## 3. Directory Structure
+*   `/backend`: Contains the Node.js server code.
+    *   `/config`: Database and environment configuration.
+    *   `/controllers`: Business logic for API endpoints (e.g., authController.js).
+    *   `/middleware`: Express middleware (e.g., authMiddleware.js).
+    *   `/models`: Data models.
+    *   `/routes`: API route definitions.
+    *   `server.js`: Main entry point for the backend.
+*   `/frontend`: Contains the client-side code and extensive project documentation.
+    *   HTML pages: `index.html`, `community.html`, `shop.html`, `profile.html`, `login.html`, `cart.html`, etc.
+    *   JavaScript logic: `community.js`, `cart.js`, `profile.js`, `nav.js`, etc.
+    *   Styles: `styles.css`.
+    *   Documentation: Multiple `.md` files detailing features, layouts, and refactoring efforts.
+*   `/database`: Contains database-related files like `schema.sql`.
+
+## 4. Key Features & Functionality
+### Community Marketplace (Refactored)
+*   **Layout**: A professional 3-column CSS Grid layout optimized for desktop (MacBook screens).
+    *   *Left Sidebar (280px)*: Sticky filters and sorting panel.
+    *   *Center Feed (Elastic)*: 2-column grid of large, shoppable design cards.
+    *   *Right Sidebar (320px)*: Sticky creator showcase.
+*   **Smart Filtering & Sorting**:
+    *   Filters: Category (6 options), Size (XS-XXL), and Price Range (dual slider ₹0-₹5000).
+    *   Sorting: Trending, Newest, Top Rated.
+    *   Real-time feed updates without page reloads.
+*   **Shopping Experience**:
+    *   Inline shopping directly from design cards.
+    *   Dynamic pricing updates based on size selection.
+    *   Quantity validation (1-99).
+    *   Shopping cart state persisted using browser `localStorage`.
+*   **Creator Integration**:
+    *   Showcases featured (top 5) and trending creators.
+    *   Interactive "Follow" / "Following" toggle buttons.
+
+## 5. Design System & Aesthetics
+*   **Typography**: Clean hierarchy scaling from 32px (page titles) down to 11px (captions) using heavy weights (800) for emphasis.
+*   **Color Palette**: 
+    *   Primary CTA: Teal (#2c8e91) with dark teal hover states.
+    *   Accents: Orange (#ffb300) for trending badges.
+    *   Backgrounds: Off-white/light gray for card contrast.
+*   **Animations & Interactions**: Smooth 0.3s cubic-bezier transitions, 12px hover elevations on cards, and gradient buttons.
+
+## 6. Current Status & Roadmap
+*   **Desktop Optimization**: The current focus has been on delivering a premium experience for desktop/laptop viewports (1440px+).
+*   **Phase 2 (Mobile Responsive)**: Planned addition of hamburger menus, single-column stacked cards, and sticky mobile cart buttons.
+*   **Phase 3 (Backend Integration)**: Connecting the heavily documented frontend UI with real backend APIs for designs, search, ratings, and creator analytics.
+*   **Phase 4 (Advanced Features)**: Future goals include design remixing, personalized recommendations, social sharing, and live streaming integration.
+
+## 7. Developer Operations
+*   **Running the project**: The backend can be started using `npm run dev` or the `start-backend.sh` script.
+*   **Documentation**: The `/frontend` directory holds a wealth of technical documentation, notably `DOCUMENTATION_INDEX.md` and `README_REFACTOR.md`, which should be consulted for component-specific implementation details.

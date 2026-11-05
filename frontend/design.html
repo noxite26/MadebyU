@@ -106,7 +106,7 @@
           onclick="saveDesign('private')">Save Privately</button>
         <button class="btn btn-primary"
           style="flex:1;padding:12px 10px;font-size:14px;font-weight:600;border-radius:8px"
-          onclick="saveDesign('public')">Save Publicly</button>
+          onclick="postDesignPublicly()">Post Publicly</button>
       </div>
       <button class="btn btn-primary btn-block"
         style="padding:12px 16px;font-size:14px;font-weight:600;border-radius:8px"
@@ -258,7 +258,7 @@
       textBox.innerHTML = `
         <div class="rotate-handle"></div>
         <div class="delete-handle">✕</div>
-        <span class="text-layer" contenteditable="true" spellcheck="false" autocorrect="off">${textValue}</span>
+        <span class="text-layer">${textValue}</span>
         <div class="resize-handle"></div>
       `;
       
@@ -282,12 +282,6 @@
       // Initialize rotation state
       rotationMap.set(textBox, 0);
       
-      // Track if text is being edited
-      textBox.isEditingText = false;
-      
-      // Track if user has actually edited this text box (used for smart deletion)
-      textBox.hasUserEdited = false;
-      
       // Add to tracking array
       textBoxes.push(textBox);
       
@@ -297,7 +291,6 @@
       setupTextBoxDelete(textBox);
       setupTextBoxSelect(textBox);
       setupTextBoxResize(textBox);
-      setupTextBoxEdit(textBox);
       
       // Select this new text box
       select(textBox);
@@ -313,21 +306,6 @@
         if (e.target.classList.contains('rotate-handle') || 
             e.target.classList.contains('resize-handle') ||
             e.target.classList.contains('delete-handle')) {
-          return;
-        }
-        // If clicking on text layer, focus it and place cursor at end
-        const textLayer = textBox.querySelector('.text-layer');
-        if (e.target === textLayer || textLayer.contains(e.target)) {
-          e.stopPropagation();
-          textBox.isEditingText = true;
-          // Focus and place cursor at end
-          textLayer.focus();
-          const range = document.createRange();
-          range.selectNodeContents(textLayer);
-          range.collapse(false);
-          const sel = window.getSelection();
-          sel.removeAllRanges();
-          sel.addRange(range);
           return;
         }
         select(textBox);
@@ -367,41 +345,6 @@
       
       document.addEventListener('mouseup', () => {
         resizing = false;
-      });
-    }
-    
-    function setupTextBoxEdit(textBox) {
-      const textLayer = textBox.querySelector('.text-layer');
-      
-      // Sync text-layer changes to textInput and track user edits
-      textLayer.addEventListener('input', (e) => {
-        const textInput = document.getElementById('textInput');
-        textInput.value = textLayer.textContent;
-        // Mark that user has edited this text box
-        textBox.hasUserEdited = true;
-      });
-      
-      // Handle focus: mark as editing
-      textLayer.addEventListener('focus', (e) => {
-        textBox.isEditingText = true;
-      });
-      
-      // Handle blur: stop editing and delete if empty and never edited
-      textLayer.addEventListener('blur', (e) => {
-        textBox.isEditingText = false;
-        
-        // Delete text box ONLY if:
-        // 1. Text is empty after blur
-        // 2. User has never edited this text box (hasUserEdited === false)
-        // This allows users to fully backspace and retype without deletion
-        if (textLayer.textContent.trim() === '' && !textBox.hasUserEdited) {
-          deleteTextBox(textBox);
-        }
-      });
-      
-      // Prevent drag when typing inside text layer
-      textLayer.addEventListener('mousedown', (e) => {
-        e.stopPropagation();
       });
     }
     
@@ -467,11 +410,9 @@
         // No text boxes exist and user started typing - create one
         createTextBox(newText);
       } else if (selectedTextBox && newText) {
-        // Update selected text box - only if not currently editing in contenteditable
+        // Update selected text box
         const textLayer = selectedTextBox.querySelector('.text-layer');
-        if (!selectedTextBox.isEditingText) {
-          textLayer.textContent = newText;
-        }
+        textLayer.textContent = newText;
       }
     });
 
@@ -480,8 +421,6 @@
     if (addTextBtn) {
       addTextBtn.addEventListener('click', () => {
         const newText = textInput.value.trim() || 'Your Text';
-        // Clear input after creating text box
-        textInput.value = '';
         createTextBox(newText);
       });
     }
@@ -539,161 +478,265 @@
     );
 
     /* ================= SAVE DESIGN ================= */
-    function saveDesign(visibility) {
+    async function saveDesign(visibility) {
       const currentUser = JSON.parse(localStorage.getItem('mby_user') || 'null');
       if (!currentUser) {
-        // Save temp state and redirect to login
         saveTempDesignState();
         location.href = 'login.html';
         return;
       }
 
-      // Generate name if not provided
-      const name = generateDesignName();
+      const designName = generateDesignName();
 
-      html2canvas(frame).then(canvas => {
-        const imageData = canvas.toDataURL();
-        const users = JSON.parse(localStorage.getItem('mby_users') || '[]');
-        const userRecord = users.find(u => u.email.toLowerCase() === currentUser.email.toLowerCase());
-        const userId = userRecord.id;
-
-        const designsKey = 'mby_designs';
-        const allDesigns = JSON.parse(localStorage.getItem(designsKey) || '{}');
-        allDesigns[userId] = allDesigns[userId] || [];
-        const designId = 'd_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
-        allDesigns[userId].push({
-          id: designId,
-          image: imageData,
-          name: name,
-          visibility: visibility,
-          createdAt: new Date().toISOString()
-        });
-        localStorage.setItem(designsKey, JSON.stringify(allDesigns));
-
-        alert(`Design saved ${visibility === 'private' ? 'privately' : 'publicly'}!`);
-        localStorage.removeItem('temp_design_state');
-      });
-    }
-
-    /* ================= ADD TO CART TOAST NOTICE ================= */
-    function showAddToCartNotice() {
-      // Create toast container if it doesn't exist
-      let toastContainer = document.getElementById('design-toast-container');
-      if (!toastContainer) {
-        toastContainer = document.createElement('div');
-        toastContainer.id = 'design-toast-container';
-        toastContainer.style.position = 'fixed';
-        toastContainer.style.top = '80px';
-        toastContainer.style.left = '50%';
-        toastContainer.style.transform = 'translateX(-50%)';
-        toastContainer.style.zIndex = '1002';
-        toastContainer.style.pointerEvents = 'none';
-        document.body.appendChild(toastContainer);
+      let imageData;
+      try {
+        const canvas = await html2canvas(frame);
+        imageData = canvas.toDataURL('image/png');
+      } catch (err) {
+        console.error('[Design] html2canvas error:', err);
+        alert('Error capturing design. Please try again.');
+        return;
       }
 
-      // Create toast element
-      const toast = document.createElement('div');
-      toast.className = 'design-toast';
-      toast.innerHTML = `
-        <div class="toast-title">Heads up</div>
-        <div class="toast-body">This adds your design to the cart for checkout. Preview may not be saved if storage is limited.</div>
-      `;
+      // ── 1. Save to MySQL via /api/designs ─────────────────────────────────
+      const token = localStorage.getItem('token');
+      if (token) {
+        try {
+          const res = await fetch('http://localhost:5001/api/designs', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({
+              title:       designName,
+              image_url:   imageData,
+              description: `${visibility} design`,
+              price:       699,
+            }),
+          });
+          const data = await res.json();
+          if (res.ok) {
+            console.log(`✅ Design saved to MySQL  design_id=${data.design_id}`);
+            // Store the MySQL design_id in localStorage for later use (add-to-cart)
+            const saved = JSON.parse(localStorage.getItem('mby_db_designs') || '[]');
+            saved.push({ design_id: data.design_id, title: designName, image: imageData, visibility });
+            localStorage.setItem('mby_db_designs', JSON.stringify(saved));
+          } else {
+            console.error('❌ Design save to MySQL failed:', data.message);
+          }
+        } catch (err) {
+          console.error('[Design] API save error:', err);
+        }
+      }
 
-      // Add to container
-      toastContainer.appendChild(toast);
+      // ── 2. Also save to localStorage (for offline fallback) ────────────────
+      const users = JSON.parse(localStorage.getItem('mby_users') || '[]');
+      const userRecord = users.find(u => u.email.toLowerCase() === currentUser.email.toLowerCase());
+      if (userRecord) {
+        const allDesigns = JSON.parse(localStorage.getItem('mby_designs') || '{}');
+        allDesigns[userRecord.id] = allDesigns[userRecord.id] || [];
+        allDesigns[userRecord.id].push({
+          id:         'd_' + Date.now(),
+          image:      imageData,
+          name:       designName,
+          visibility,
+          createdAt:  new Date().toISOString(),
+        });
+        localStorage.setItem('mby_designs', JSON.stringify(allDesigns));
+      }
 
-      // Trigger animation
-      requestAnimationFrame(() => {
-        toast.classList.add('show');
-      });
+      alert(`✅ Design saved ${visibility === 'private' ? 'privately' : 'publicly'}!`);
+      localStorage.removeItem('temp_design_state');
+    }
 
-      // Auto-dismiss after 2.5 seconds
-      setTimeout(() => {
-        toast.classList.remove('show');
-        setTimeout(() => {
-          toast.remove();
-        }, 300); // Match animation duration
-      }, 2500);
+    /* ================= POST PUBLICLY TO COMMUNITY ================= */
+    async function postDesignPublicly() {
+      const currentUser = JSON.parse(localStorage.getItem('mby_user') || 'null');
+      if (!currentUser) {
+        saveTempDesignState();
+        location.href = 'login.html';
+        return;
+      }
+
+      const designName = generateDesignName();
+      const token = localStorage.getItem('token');
+
+      if (!token) {
+        alert('You must be logged in to post designs. Please log in and try again.');
+        return;
+      }
+
+      // Step 1: Capture design as image
+      let imageData;
+      try {
+        const canvas = await html2canvas(frame);
+        imageData = canvas.toDataURL('image/png');
+      } catch (err) {
+        console.error('[Design] html2canvas error:', err);
+        alert('Error capturing design. Please try again.');
+        return;
+      }
+
+      // Step 2: Save design to MySQL to get design_id
+      console.log('[Design] Saving design to MySQL first...');
+      let design_id = null;
+
+      try {
+        const saveRes = await fetch('http://localhost:5001/api/designs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            title:       designName,
+            image_url:   imageData,
+            description: 'Community post',
+            price:       699,
+          }),
+        });
+
+        const saveData = await saveRes.json();
+        if (saveRes.ok && saveData.design_id) {
+          design_id = saveData.design_id;
+          console.log(`✅ Design saved to MySQL  design_id=${design_id}`);
+        } else {
+          console.error('❌ Design save failed:', saveData.message);
+          alert('Error saving design. Please try again.');
+          return;
+        }
+      } catch (err) {
+        console.error('[Design] API save error:', err);
+        alert('Error saving design. Please check your connection and try again.');
+        return;
+      }
+
+      // Step 3: Post to community_posts
+      console.log('[Design] Posting to community...');
+      try {
+        const postRes = await fetch('http://localhost:5001/api/community/posts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            design_id: design_id,
+            content: designName,
+          }),
+        });
+
+        const postData = await postRes.json();
+        if (postRes.ok) {
+          console.log(`✅ Design posted to community  post_id=${postData.post_id}`);
+          alert(`✅ Design "${designName}" posted to community successfully!\n\nYour design is now visible to all users.`);
+          localStorage.removeItem('temp_design_state');
+          // Optionally redirect to community page or refresh
+          // window.location.href = 'community.html';
+        } else {
+          console.error('❌ Post to community failed:', postData.message);
+          if (postData.already_posted) {
+            alert('⚠️ This design has already been posted to the community.');
+          } else {
+            alert('Error posting to community: ' + postData.message);
+          }
+        }
+      } catch (err) {
+        console.error('[Design] Community post error:', err);
+        alert('Error posting to community. Please check your connection and try again.');
+      }
     }
 
     /* ================= ADD TO CART ================= */
-    function addCurrentDesignToCart() {
-      // Show contextual info notice
-      showAddToCartNotice();
-
+    async function addCurrentDesignToCart() {
       const currentUser = JSON.parse(localStorage.getItem('mby_user') || 'null');
       if (!currentUser) {
-        // Save temp state and redirect to login
         saveTempDesignState();
         location.href = 'login.html';
         return;
       }
 
-      // Get selected size from the size select element
       const sizeSelect = document.getElementById('sizeSelect');
-      const selectedSize = sizeSelect.value;
+      const selectedSize = sizeSelect ? sizeSelect.value : 'M';
+      const designName   = generateDesignName();
 
-      // For user-created designs, do NOT auto-generate a name
-      // Let the cart display "Custom Design" as the default
-      const designName = '';
+      // Calculate price
+      const basePrice  = 699;
+      const sizeAddons = { 'S': 0, 'M': 0, 'L': 0, 'XL': 100, 'XXL': 200, 'XXXL': 300 };
+      const unitPrice  = basePrice + (sizeAddons[selectedSize] || 0);
 
-      // Capture and save the design
-      html2canvas(frame).then(canvas => {
-        const imageData = canvas.toDataURL();
-        const users = JSON.parse(localStorage.getItem('mby_users') || '[]');
-        const userRecord = users.find(u => u.email.toLowerCase() === currentUser.email.toLowerCase());
-        const userId = userRecord.id;
+      // Capture design as image
+      let imageData;
+      try {
+        const canvas = await html2canvas(frame);
+        imageData = canvas.toDataURL('image/png');
+      } catch (err) {
+        console.error('[Design] html2canvas error:', err);
+        alert('Error capturing design. Please try again.');
+        return;
+      }
 
-        // Generate designId once (used for both design and cart)
-        const designId = 'd_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+      // ── Step 1: Determine guest_design_ref from logged-in username ─────────
+      // This remains metadata only. The real identity for custom designs is
+      // the persisted designs.id returned by POST /api/designs.
+      const username = currentUser.username || currentUser.name || `user_${Date.now()}`;
+      let guest_design_ref = username;  // e.g. "san"
+      let design_id        = null;
 
-        // ===== ATTEMPT TO SAVE DESIGN (with quota error handling) =====
+      // ── Step 2: Save design to MySQL, get real design_id ──────────────────
+      const token = localStorage.getItem('token');
+
+      if (token) {
+        console.log('[Design] Saving design to MySQL first...');
         try {
-          const designsKey = 'mby_designs';
-          const allDesigns = JSON.parse(localStorage.getItem(designsKey) || '{}');
-          allDesigns[userId] = allDesigns[userId] || [];
-
-          // Save design
-          allDesigns[userId].push({
-            id: designId,
-            image: imageData,
-            name: designName,
-            visibility: 'private', // Auto-save as private when adding to cart
-            createdAt: new Date().toISOString()
+          const saveRes = await fetch('http://localhost:5001/api/designs', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({
+              title:       designName,
+              image_url:   imageData,
+              description: `Custom ${selectedSize} design`,
+              price:       unitPrice,
+            }),
           });
-          localStorage.setItem(designsKey, JSON.stringify(allDesigns));
-        } catch (e) {
-          // Log warning but DO NOT stop execution
-          if (e.name === 'QuotaExceededError') {
-            console.warn('⚠️  Storage quota exceeded: Design was not saved to profile. Cart item added successfully.');
+          const saveData = await saveRes.json();
+          if (saveRes.ok && saveData.design_id) {
+            design_id = saveData.design_id;
+            console.log(`✅ [Design] Design saved  design_id=${design_id}  guest_design_ref='${guest_design_ref}'`);
           } else {
-            console.warn('⚠️  Failed to save design:', e.message);
+            console.warn('⚠️ [Design] Design save failed:', saveData.message);
           }
-          // Continue to cart logic regardless of failure
+        } catch (err) {
+          console.warn('⚠️ [Design] Design save error:', err.message);
         }
+      } else {
+        console.warn('[Design] No token — cannot save design to MySQL');
+      }
 
-        // ===== CART LOGIC ALWAYS EXECUTES (outside try/catch) =====
-        const cart = JSON.parse(localStorage.getItem('cart') || '[]');
-        const basePrice = 699;
-        const unitPrice = calculateUnitPrice(basePrice, selectedSize);
-        const existing = cart.find(item => item.designId === designId && item.size === selectedSize);
+      if (!design_id) {
+        alert('This custom design could not be saved, so it was not added to cart. Please log in again and retry.');
+        return;
+      }
 
-        if (existing) {
-          existing.quantity += 1;
+      // ── Step 3: Add to cart with the saved design_id ───────────────────────
+      if (typeof CartSync !== 'undefined') {
+        const result = await CartSync.addItem({
+          design_id,
+          guest_design_ref,   // Always the username — never null
+          title:      designName,
+          image_url:  imageData,
+          size:       selectedSize,
+          quantity:   1,
+          unit_price: unitPrice,
+        });
+
+        if (result && result.success) {
+          console.log(`✅ [Design] Added to cart — ${result.localOnly ? 'localStorage only (MySQL pending)' : 'MySQL + localStorage'}`);
         } else {
-          cart.push({
-            designId,
-            name: designName,
-            size: selectedSize,
-            quantity: 1,
-            basePrice,
-            unitPrice
-          });
+          console.error('❌ [Design] CartSync.addItem failed:', result);
+          alert('Unable to add this design to cart. Please try again.');
+          return;
         }
+      } else {
+        console.warn('[Design] CartSync unavailable — refusing local-only custom cart insert');
+        alert('Cart system unavailable. Please refresh and try again.');
+        return;
+      }
 
-        localStorage.setItem('cart', JSON.stringify(cart));
-        localStorage.removeItem('temp_design_state');
-      });
+      alert(`✅ ${designName} (Size ${selectedSize}) added to cart!\n₹${unitPrice.toLocaleString('en-IN')}`);
+      localStorage.removeItem('temp_design_state');
     }
 
     function saveTempDesignState() {
@@ -893,12 +936,6 @@
     // Deselect on click outside
     document.addEventListener("click", e => {
       if (selectedElement && !selectedElement.contains(e.target)) {
-        // Blur text editing if active, but ONLY if not currently editing
-        // Allow user to clear and retype without interference
-        const textLayer = selectedElement.querySelector('.text-layer');
-        if (textLayer && textLayer === document.activeElement && !selectedElement.isEditingText) {
-          textLayer.blur();
-        }
         selectedElement.classList.remove("selected");
         selectedElement = null;
         selectedTextBox = null;
@@ -944,54 +981,33 @@
 
     /* ================= DRAG ================= */
     function makeDraggable(el) {
-      let dragging = false, startX, startY, targetX, targetY;
-      let frameBounds, rafId = null;
+      let dragging = false, startX, startY;
 
       el.addEventListener("mousedown", e => {
-        // Disable dragging if editing text or on handles
-        if (el.isEditingText || 
-            e.target.classList.contains("resize-handle") ||
-            e.target.classList.contains("rotate-handle") ||
-            e.target.classList.contains("delete-handle")) return;
+        if (e.target.classList.contains("resize-handle") ||
+          e.target.classList.contains("rotate-handle") ||
+          e.target.classList.contains("delete-handle")) return;
 
         dragging = true;
         const r = el.getBoundingClientRect();
         startX = e.clientX - r.left;
         startY = e.clientY - r.top;
-        // Cache frame dimensions once
-        frameBounds = frame.getBoundingClientRect();
       });
 
       document.addEventListener("mousemove", e => {
         if (!dragging) return;
-        
-        // Track position but don't apply immediately
-        targetX = e.clientX - frameBounds.left - startX;
-        targetY = e.clientY - frameBounds.top - startY;
-        
-        // Apply constraints
-        targetX = Math.max(0, Math.min(targetX, frameBounds.width - el.offsetWidth));
-        targetY = Math.max(0, Math.min(targetY, frameBounds.height - el.offsetHeight));
-        
-        // Use RAF for smooth position updates
-        if (!rafId) {
-          rafId = requestAnimationFrame(() => {
-            if (dragging) {
-              el.style.left = targetX + "px";
-              el.style.top = targetY + "px";
-            }
-            rafId = null;
-          });
-        }
+        const fr = frame.getBoundingClientRect();
+        let x = e.clientX - fr.left - startX;
+        let y = e.clientY - fr.top - startY;
+
+        x = Math.max(0, Math.min(x, fr.width - el.offsetWidth));
+        y = Math.max(0, Math.min(y, fr.height - el.offsetHeight));
+
+        el.style.left = x + "px";
+        el.style.top = y + "px";
       });
 
-      document.addEventListener("mouseup", () => {
-        if (dragging && rafId) {
-          cancelAnimationFrame(rafId);
-          rafId = null;
-        }
-        dragging = false;
-      });
+      document.addEventListener("mouseup", () => dragging = false);
     }
 
     /* ================= ROTATE ================= */
@@ -1044,17 +1060,7 @@
 
       // Handle text box deletion
       if (selectedElement.classList.contains('text-box-item')) {
-        // Check if user is actively editing text
-        const textLayer = selectedElement.querySelector('.text-layer');
-        const isEditingText = textLayer && 
-                              textLayer.contentEditable === 'true' && 
-                              document.activeElement === textLayer;
-        
-        // Only delete if NOT editing text
-        if (!isEditingText) {
-          deleteTextBox(selectedElement);
-        }
-        // If editing, allow normal Backspace/Delete behavior in text
+        deleteTextBox(selectedElement);
       } else if (imageBoxes.includes(selectedElement)) {
         // Handle image deletion
         selectedElement.remove();
@@ -1080,9 +1086,8 @@
     });
   </script>
 
-  <script src="pricing-utils.js"></script>
+  <script src="cartSync.js"></script>
   <script src="nav.js"></script>
-  <script src="routing-test-matrix.js"></script>
 
 </body>
 

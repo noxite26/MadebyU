@@ -1,15 +1,28 @@
 // nav.js - Global navigation logic for MadebyU
-// Redesigned with modern icons and highlighted logged-in state
-// Provides consistent navigation across all pages with visual clarity
+// Provides consistent navigation across all pages with cart counter badge
 
 (function () {
   const currentUser = JSON.parse(localStorage.getItem('mby_user') || 'null');
   const mainNav = document.getElementById('main-nav');
 
-  if (!mainNav) return; // Skip if no nav element
+  if (!mainNav) return;
 
-  // Determine current page for active link
   const currentPath = window.location.pathname.split('/').pop() || 'index.html';
+
+  // ── Cart badge count ─────────────────────────────────────────────────────────
+  function getCartCount() {
+    try {
+      const cart = JSON.parse(localStorage.getItem('cart') || '[]');
+      return Array.isArray(cart)
+        ? cart.reduce((sum, item) => sum + (parseInt(item.quantity) || 1), 0)
+        : 0;
+    } catch { return 0; }
+  }
+
+  const cartCount = getCartCount();
+  const cartBadge = cartCount > 0
+    ? `<span id="cart-nav-badge" style="display:inline-flex;align-items:center;justify-content:center;background:#2c8e91;color:#fff;border-radius:50%;font-size:11px;font-weight:700;min-width:18px;height:18px;padding:0 4px;margin-left:4px;">${cartCount}</span>`
+    : `<span id="cart-nav-badge" style="display:none;"></span>`;
 
   // SVG Icons
   const icons = {
@@ -37,49 +50,37 @@
     </svg>`
   };
 
-  // Build nav links in new order: Design, Gallery, Cart, Login/Username + Profile
   const navLinks = [
-    {
-      href: 'design.html',
-      text: 'Design',
-      icon: icons.design,
-      active: currentPath === 'design.html'
-    },
-    {
-      href: 'gallery.html',
-      text: 'Gallery',
-      icon: icons.gallery,
-      active: currentPath === 'gallery.html'
-    },
+    { href: 'design.html',    text: 'Design',  icon: icons.design,  active: currentPath === 'design.html' },
+    { href: 'gallery.html',   text: 'Gallery', icon: icons.gallery, active: currentPath === 'gallery.html' },
     {
       href: 'cart.html',
       text: 'Cart',
       icon: icons.cart,
-      active: currentPath === 'cart.html'
+      active: currentPath === 'cart.html',
+      extra: cartBadge,
     },
     {
-      // When logged in, show username and link to community
-      // When logged out, show Login button
       href: currentUser ? 'community.html' : 'login.html',
       text: currentUser ? currentUser.name : 'Login',
       icon: currentUser ? icons.user : null,
       active: currentPath === 'login.html' || currentPath === 'community.html' || currentPath === 'profile.html',
-      class: currentUser ? 'nav-user-logged-in' : 'nav-login-btn'
-    }
+      class: currentUser ? 'nav-user-logged-in' : 'nav-login-btn',
+    },
   ];
 
-  // Render nav
   mainNav.innerHTML = navLinks.map(link => {
     const iconHTML = link.icon || '';
-
+    const extraHTML = link.extra || '';
     return `<a href="${link.href}" class="nav-link${link.active ? ' active' : ''}${link.class ? ' ' + link.class : ''}">
       <span class="nav-link-content">
         ${iconHTML}
-        <span class="nav-text">${link.text}</span>
+        <span class="nav-text">${link.text}</span>${extraHTML}
       </span>
     </a>`;
   }).join('');
-  // Add profile link for logged-in users
+
+  // Profile link for logged-in users
   if (currentUser) {
     const profileLink = document.createElement('a');
     profileLink.href = 'profile.html';
@@ -92,9 +93,10 @@
         </svg>
         <span class="nav-text">My Profile</span>
       </span>
-    </a>`;
+    `;
     mainNav.appendChild(profileLink);
   }
+
   // Route protection for authenticated pages
   const protectedPages = ['community.html', 'profile.html', 'shop.html', 'cart.html', 'orders.html'];
   if (protectedPages.includes(currentPath) && !currentUser) {
