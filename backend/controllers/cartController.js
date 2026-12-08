@@ -13,6 +13,18 @@ function inferRequestedSourceType(sourceType, guestDesignRef) {
   return isCommunityRef(guestDesignRef) ? 'community' : 'custom';
 }
 
+function parseCartQuantity(quantity) {
+  const isWholeQuantity =
+    (typeof quantity === 'number' && Number.isSafeInteger(quantity)) ||
+    (typeof quantity === 'string' && /^\d+$/.test(quantity));
+  const parsedQty = isWholeQuantity ? Number(quantity) : NaN;
+
+  if (!Number.isSafeInteger(parsedQty) || parsedQty < 0) {
+    return null;
+  }
+  return parsedQty;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // GET /api/cart  →  all cart rows for the logged-in user
 // ─────────────────────────────────────────────────────────────────────────────
@@ -235,8 +247,8 @@ const updateCartItem = async (req, res) => {
   const user_id = req.user.id;
 
   console.log(`[CART] PUT /api/cart/${id}  body:`, { quantity, user_id });
-  const parsedQty = parseInt(quantity, 10);
-  if (isNaN(parsedQty) || parsedQty < 0) {
+  const parsedQty = parseCartQuantity(quantity);
+  if (parsedQty === null) {
     return res.status(400).json({ message: 'quantity must be >= 0' });
   }
 
