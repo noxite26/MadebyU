@@ -1,2 +1,3 @@
 MadebyU - SCM Demonstration
-This file is used to demonstrate Git branching, merging, and merge conflict resolution for Program 7.
+This file demonstrates Git branching, merging, and conflict detection in the SCM practical.
+Feature branch: Added a demonstration of independent feature development.
