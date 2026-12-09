@@ -1,2 +1,5 @@
 MadebyU - SCM Demonstration
-This file demonstrates version control, branch management, and change tracking in Git.
+
+This file demonstrates version control, branching, merging, conflict detection, and change tracking in Git.
+
+Feature branch: Added a demonstration of independent feature development.
